@@ -44,10 +44,19 @@ interface AuthContextType {
   onboardingStatus: OnboardingStatusResponse | null;
   loading: boolean;
   isAuthenticated: boolean;
+
   login: (data: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
+
   loadCompanies: () => Promise<CompanyMembership[]>;
   chooseCompany: (companyId: number) => Promise<void>;
+
+  completeInvitationRegistration: (
+    invitedUser: User,
+    access: string,
+    companyId: number
+  ) => Promise<void>;
+
   refreshOnboardingStatus: () => Promise<OnboardingStatusResponse>;
 }
 
@@ -89,6 +98,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStoredCompanyId(companyId);
     setOnboardingStatus(null);
   }, []);
+
+  // Complete registration through a company invitation.
+  const completeInvitationRegistration = useCallback(
+    async (
+      invitedUser: User,
+      access: string,
+      companyId: number
+    ) => {
+      // Establish the authenticated session first.
+      setAccessToken(access);
+      setUser(invitedUser);
+      setActiveCompany(null);
+      setStoredCompanyId(null);
+      setOnboardingStatus(null);
+
+      // Load memberships without destroying the authenticated session
+      // if this request or company selection fails.
+      const memberships = await loadCompanies();
+
+      const invitedMembership = memberships.find(
+        (membership) =>
+          membership.company === companyId &&
+          membership.status === "active"
+      );
+
+      if (!invitedMembership) {
+        throw new Error(
+          "Your account was created, but the invited company membership could not be found. Please select your company manually."
+        );
+      }
+
+      // Automatically activate the invited company.
+      await chooseCompany(companyId);
+    },
+    [loadCompanies, chooseCompany]
+  );
 
   // Login.
   const login = async (data: LoginRequest) => {
@@ -239,6 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         loadCompanies,
         chooseCompany,
+        completeInvitationRegistration,
         refreshOnboardingStatus,
       }}
     >

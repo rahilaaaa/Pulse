@@ -3,13 +3,13 @@ from django.urls import path
 from apps.invitations.views import (
     CompanyInvitationListCreateView,
     AcceptInvitationView,
+    AcceptNewUserInvitationView,
+    ValidateInvitationView,
     RevokeInvitationView,
     ResendInvitationView,
 )
 
-
 app_name = "invitations"
-
 
 urlpatterns = [
     path(
@@ -18,9 +18,19 @@ urlpatterns = [
         name="company-invitations",
     ),
     path(
+        "validate/",
+        ValidateInvitationView.as_view(),
+        name="validate-invitation",
+    ),
+    path(
         "accept/",
         AcceptInvitationView.as_view(),
         name="accept-invitation",
+    ),
+    path(
+        "accept-new-user/",
+        AcceptNewUserInvitationView.as_view(),
+        name="accept-new-user-invitation",
     ),
     path(
         "<uuid:invitation_id>/resend/",
@@ -32,4 +42,4 @@ urlpatterns = [
         RevokeInvitationView.as_view(),
         name="revoke-invitation",
     ),
-]
+]   

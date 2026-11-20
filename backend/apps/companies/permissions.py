@@ -1,19 +1,13 @@
 
-from rest_framework.permissions import BasePermission
-
-from apps.memberships.models import CompanyMembership
+from apps.authorization.permissions import HasCompanyPermission
 
 
-class CanManageCompany(BasePermission):
-    message = "Only company owners and admins can update company details."
+class CanManageCompany(HasCompanyPermission):
+    """
+    Only company members with company.settings.update
+    can modify company details.
+    """
 
-    def has_permission(self, request, view):
-        membership = getattr(request, "company_membership", None)
+    message = "You do not have permission to update company settings."
 
-        if membership is None:
-            return False
-
-        return membership.role in [
-            CompanyMembership.Role.OWNER,
-            CompanyMembership.Role.ADMIN,
-        ]
+    permission_codename = "company.settings.update"

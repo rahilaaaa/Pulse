@@ -1,9 +1,18 @@
+import {
+  Navigate,
+  Outlet,
+  useSearchParams,
+} from "react-router-dom";
 
-import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function GuestRoute() {
   const { isAuthenticated, loading } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  const isInvitationFlow = Boolean(
+    searchParams.get("invitation_token"),
+  );
 
   if (loading) {
     return (
@@ -14,7 +23,7 @@ export default function GuestRoute() {
     );
   }
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !isInvitationFlow) {
     return <Navigate to="/companies" replace />;
   }
 

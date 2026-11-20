@@ -96,6 +96,8 @@ CORE_INSTALLED_APPS = [
     "apps.invitations.apps.InvitationsConfig",
     "apps.company_modules.apps.CompanyModulesConfig",
     "apps.plugin_manager.apps.PluginManagerConfig",
+    "apps.authorization.apps.AuthorizationConfig",
+    "apps.platform_admin.apps.PlatformAdminConfig",
 ]
 
 

@@ -1,0 +1,127 @@
+
+from django.core.management.base import BaseCommand
+
+from apps.authorization.models import Permission
+from apps.authorization.services import register_permissions
+
+
+CORE_PERMISSIONS = [
+    {
+        "codename": "dashboard.view",
+        "name": "View Dashboard",
+        "description": "Access the company dashboard.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "users.view",
+        "name": "View Users",
+        "description": "View company members.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "users.invite",
+        "name": "Invite Users",
+        "description": "Invite users to the company.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "users.update",
+        "name": "Update Users",
+        "description": "Update company membership details.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "users.deactivate",
+        "name": "Deactivate Users",
+        "description": "Suspend or remove company memberships.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.view",
+        "name": "View Roles",
+        "description": "View company roles.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.create",
+        "name": "Create Roles",
+        "description": "Create custom company roles.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.update",
+        "name": "Update Roles",
+        "description": "Update custom company roles and permissions.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.delete",
+        "name": "Delete Roles",
+        "description": "Delete custom company roles.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.assign",
+        "name": "Assign Roles",
+        "description": "Assign roles to company members.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "modules.view",
+        "name": "View Modules",
+        "description": "View available and installed company modules.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "modules.install",
+        "name": "Install Modules",
+        "description": "Install company modules.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "modules.uninstall",
+        "name": "Uninstall Modules",
+        "description": "Uninstall company modules.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "company.settings.view",
+        "name": "View Company Settings",
+        "description": "View company configuration.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "company.settings.update",
+        "name": "Update Company Settings",
+        "description": "Modify company configuration.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+]
+
+
+class Command(BaseCommand):
+    help = "Register or update Pulse core permissions."
+
+    def handle(self, *args, **options):
+        permissions = register_permissions(CORE_PERMISSIONS)
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Successfully registered {len(permissions)} core permissions."
+            )
+        )

@@ -1,11 +1,20 @@
-
 import api from "./axios";
+
 import type {
   CompanyMembership,
   CompanySelectionResponse,
 } from "../types/auth";
 
-export const getMyCompanies = async () => {
+import type {
+  CompanyContextResponse,
+} from "../types/authorization";
+
+import type {
+  CompanyMember,
+  UpdateCompanyMemberPayload,
+} from "../types/memberships";
+
+export const getMyCompanies = async (): Promise<CompanyMembership[]> => {
   const response = await api.get<CompanyMembership[]>(
     "/memberships/my-companies/",
   );
@@ -13,7 +22,9 @@ export const getMyCompanies = async () => {
   return response.data;
 };
 
-export const selectCompany = async (companyId: number) => {
+export const selectCompany = async (
+  companyId: number,
+): Promise<CompanySelectionResponse> => {
   const response = await api.post<CompanySelectionResponse>(
     "/memberships/select-company/",
     { company_id: companyId },
@@ -22,7 +33,31 @@ export const selectCompany = async (companyId: number) => {
   return response.data;
 };
 
-export const getCompanyContext = async () => {
-  const response = await api.get("/memberships/company-context/");
+export const getCompanyContext =
+  async (): Promise<CompanyContextResponse> => {
+    const response = await api.get<CompanyContextResponse>(
+      "/memberships/company-context/",
+    );
+
+    return response.data;
+  };
+
+export const getCompanyMembers = async (): Promise<CompanyMember[]> => {
+  const response = await api.get<CompanyMember[]>(
+    "/memberships/members/",
+  );
+
   return response.data;
 };
+
+export const updateCompanyMember = async (
+  memberId: number,
+  payload: UpdateCompanyMemberPayload,
+): Promise<CompanyMember> => {
+  const response = await api.patch<CompanyMember>(
+    `/memberships/members/${memberId}/`,
+    payload,
+  );
+
+  return response.data;
+};  

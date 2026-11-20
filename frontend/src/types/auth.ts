@@ -18,15 +18,18 @@ export interface LoginResponse {
   access: string;
 }
 
+
 export interface CompanyMembership {
   id: number;
   company: number;
   company_name: string;
   company_industry: string;
+  company_status: "active" | "pending" | "suspended";
   role: "owner" | "admin" | "member";
   status: "pending" | "active" | "suspended" | "removed";
   joined_at: string | null;
 }
+
 
 export interface ActiveCompany {
   id: number;

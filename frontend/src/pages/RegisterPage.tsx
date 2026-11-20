@@ -1,9 +1,20 @@
 
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  Link,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import axios from "axios";
 
 import { registerUser } from "../api/auth";
+import {
+  acceptNewUserInvitation,
+  validateInvitation,
+  type ValidateInvitationResponse,
+} from "../api/invitations";
+
+import { useAuth } from "../contexts/AuthContext";
 import PasswordInput from "../components/PasswordInput";
 
 type RegistrationForm = {
@@ -17,6 +28,8 @@ type RegistrationErrors = Partial<
   Record<keyof RegistrationForm, string>
 >;
 
+type InvitationStatus = "loading" | "valid" | "error";
+
 const initialForm: RegistrationForm = {
   first_name: "",
   last_name: "",
@@ -24,7 +37,11 @@ const initialForm: RegistrationForm = {
   password: "",
 };
 
-function validateForm(form: RegistrationForm): RegistrationErrors {
+function validateForm(
+  form: RegistrationForm,
+  confirmPassword: string,
+  invitationMode: boolean,
+): RegistrationErrors {
   const errors: RegistrationErrors = {};
 
   if (!form.first_name.trim()) {
@@ -35,11 +52,9 @@ function validateForm(form: RegistrationForm): RegistrationErrors {
     errors.last_name = "Last name is required.";
   }
 
-  const email = form.email.trim();
-
-  if (!email) {
+  if (!form.email.trim()) {
     errors.email = "Email address is required.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
     errors.email = "Enter a valid email address.";
   }
 
@@ -49,12 +64,14 @@ function validateForm(form: RegistrationForm): RegistrationErrors {
     errors.password = "Password must contain at least 6 characters.";
   }
 
+  if (invitationMode && form.password !== confirmPassword) {
+    errors.password = "Passwords do not match.";
+  }
+
   return errors;
 }
 
-function getBackendErrors(
-  data: unknown,
-): {
+function getBackendErrors(data: unknown): {
   fieldErrors: RegistrationErrors;
   generalError: string;
 } {
@@ -109,24 +126,97 @@ function getBackendErrors(
     };
   }
 
-  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
-
   return {
     fieldErrors,
-    generalError: hasFieldErrors
-      ? ""
-      : "Registration failed. Please try again.",
+    generalError:
+      Object.keys(fieldErrors).length > 0
+        ? ""
+        : "Registration failed. Please try again.",
   };
 }
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const invitationToken = searchParams.get("invitation_token");
+  const invitationMode = Boolean(invitationToken);
+
+  const { completeInvitationRegistration } = useAuth();
 
   const [form, setForm] = useState<RegistrationForm>(initialForm);
+  const [confirmPassword, setConfirmPassword] = useState("");
+
   const [fieldErrors, setFieldErrors] =
     useState<RegistrationErrors>({});
+
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const [invitationStatus, setInvitationStatus] =
+    useState<InvitationStatus>(
+      invitationMode ? "loading" : "valid",
+    );
+
+  const [invitation, setInvitation] =
+    useState<ValidateInvitationResponse | null>(null);
+
+  // Validate invitation independently of the form submission.
+  useEffect(() => {
+    let active = true;
+
+    if (!invitationToken) {
+      setInvitationStatus("valid");
+      return;
+    }
+
+    setInvitationStatus("loading");
+    setError("");
+
+    validateInvitation(invitationToken)
+      .then((response) => {
+        if (!active) return;
+
+        // The account may have been created since the invitation
+        // landing page was first opened.
+        if (response.account_exists) {
+          navigate(
+            `/login?invitation_token=${encodeURIComponent(invitationToken)}`,
+            { replace: true },
+          );
+          return;
+        }
+
+        setInvitation(response);
+
+        setForm((current) => ({
+          ...current,
+          email: response.email,
+        }));
+
+        setInvitationStatus("valid");
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+
+        setInvitationStatus("error");
+
+        if (axios.isAxiosError(err)) {
+          const result = getBackendErrors(err.response?.data);
+
+          setError(
+            result.generalError ||
+              "This invitation is invalid, expired, or unavailable.",
+          );
+        } else {
+          setError("Unable to validate this invitation.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [invitationToken, navigate]);
 
   const updateField = (
     field: keyof RegistrationForm,
@@ -154,7 +244,16 @@ export default function RegisterPage() {
 
     setError("");
 
-    const validationErrors = validateForm(form);
+    if (invitationMode && invitationStatus !== "valid") {
+      setError("Please wait until your invitation is validated.");
+      return;
+    }
+
+    const validationErrors = validateForm(
+      form,
+      confirmPassword,
+      invitationMode,
+    );
 
     setFieldErrors(validationErrors);
 
@@ -167,25 +266,49 @@ export default function RegisterPage() {
     const normalizedEmail = form.email.trim().toLowerCase();
 
     try {
-      await registerUser({
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: normalizedEmail,
-        password: form.password,
-      });
+      if (invitationMode && invitationToken) {
+        // Invitation-specific registration.
+        // Email and company are derived from the backend invitation.
+        const response = await acceptNewUserInvitation({
+          token: invitationToken,
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          password: form.password,
+        });
 
-      navigate(
-        `/registration-success?email=${encodeURIComponent(
-          normalizedEmail,
-        )}`,
-        { replace: true },
-      );
-    } catch (err) {
+        // Establish authentication and select the invited company.
+        await completeInvitationRegistration(
+          response.user,
+          response.access,
+          response.company.id,
+        );
+
+        // Invited employees bypass company onboarding.
+        navigate("/dashboard", { replace: true });
+      } else {
+        // Existing normal registration flow remains unchanged.
+        await registerUser({
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          email: normalizedEmail,
+          password: form.password,
+        });
+
+        navigate(
+          `/registration-success?email=${encodeURIComponent(
+            normalizedEmail,
+          )}`,
+          { replace: true },
+        );
+      }
+    } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const result = getBackendErrors(err.response?.data);
 
         setFieldErrors(result.fieldErrors);
         setError(result.generalError);
+      } else if (err instanceof Error) {
+        setError(err.message);
       } else {
         setError("Something went wrong. Please try again.");
       }
@@ -193,6 +316,46 @@ export default function RegisterPage() {
       setSubmitting(false);
     }
   };
+
+  if (invitationMode && invitationStatus === "loading") {
+    return (
+      <main className="auth-page">
+        <section className="verification-card">
+          <div className="brand">
+            <div className="brand-mark">P</div>
+            <span>Pulse</span>
+          </div>
+
+          <div className="spinner" />
+
+          <h1>Validating invitation</h1>
+          <p>Please wait while we verify your invitation.</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (invitationMode && invitationStatus === "error") {
+    return (
+      <main className="auth-page">
+        <section className="verification-card">
+          <div className="brand">
+            <div className="brand-mark">P</div>
+            <span>Pulse</span>
+          </div>
+
+          <div className="verification-symbol error-symbol">!</div>
+
+          <h1>Invitation unavailable</h1>
+          <p>{error}</p>
+
+          <Link to="/login" className="verification-button">
+            Back to sign in
+          </Link>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="auth-page">
@@ -203,9 +366,27 @@ export default function RegisterPage() {
         </div>
 
         <div className="auth-heading">
-          <h1>Create your account</h1>
-          <p>Start by creating your personal Pulse account.</p>
+          <h1>
+            {invitationMode
+              ? "Join your company"
+              : "Create your account"}
+          </h1>
+
+          <p>
+            {invitationMode
+              ? "Complete your account to join your invited company."
+              : "Start by creating your personal Pulse account."}
+          </p>
         </div>
+
+        {invitation && (
+          <div className="invitation-summary">
+            <p>
+              You have been invited to join
+            </p>
+            <strong>{invitation.company.name}</strong>
+          </div>
+        )}
 
         <form
           className="auth-form"
@@ -229,15 +410,11 @@ export default function RegisterPage() {
             }
             autoComplete="given-name"
             aria-invalid={Boolean(fieldErrors.first_name)}
-            aria-describedby={
-              fieldErrors.first_name
-                ? "first_name-error"
-                : undefined
-            }
             disabled={submitting}
           />
+
           {fieldErrors.first_name && (
-            <p id="first_name-error" className="field-error" role="alert">
+            <p className="field-error" role="alert">
               {fieldErrors.first_name}
             </p>
           )}
@@ -253,15 +430,11 @@ export default function RegisterPage() {
             }
             autoComplete="family-name"
             aria-invalid={Boolean(fieldErrors.last_name)}
-            aria-describedby={
-              fieldErrors.last_name
-                ? "last_name-error"
-                : undefined
-            }
             disabled={submitting}
           />
+
           {fieldErrors.last_name && (
-            <p id="last_name-error" className="field-error" role="alert">
+            <p className="field-error" role="alert">
               {fieldErrors.last_name}
             </p>
           )}
@@ -276,14 +449,14 @@ export default function RegisterPage() {
               updateField("email", e.target.value)
             }
             autoComplete="email"
+            readOnly={invitationMode}
+            aria-readonly={invitationMode}
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={
-              fieldErrors.email ? "email-error" : undefined
-            }
             disabled={submitting}
           />
+
           {fieldErrors.email && (
-            <p id="email-error" className="field-error" role="alert">
+            <p className="field-error" role="alert">
               {fieldErrors.email}
             </p>
           )}
@@ -299,9 +472,26 @@ export default function RegisterPage() {
           />
 
           {fieldErrors.password && (
-            <p id="password-error" className="field-error" role="alert">
+            <p className="field-error" role="alert">
               {fieldErrors.password}
             </p>
+          )}
+
+          {invitationMode && (
+            <>
+              <label htmlFor="confirm_password">
+                Confirm password
+              </label>
+
+              <PasswordInput
+                id="confirm_password"
+                name="confirm_password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                placeholder="Confirm your password"
+                autoComplete="new-password"
+              />
+            </>
           )}
 
           <p className="registration-hint">
@@ -309,12 +499,27 @@ export default function RegisterPage() {
           </p>
 
           <button type="submit" disabled={submitting}>
-            {submitting ? "Creating account..." : "Create account"}
+            {submitting
+              ? invitationMode
+                ? "Joining company..."
+                : "Creating account..."
+              : invitationMode
+                ? "Accept invitation"
+                : "Create account"}
           </button>
         </form>
 
         <p className="auth-footer">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account?{" "}
+          <Link
+            to={
+              invitationToken
+                ? `/login?invitation_token=${encodeURIComponent(invitationToken)}`
+                : "/login"
+            }
+          >
+            Sign in
+          </Link>
         </p>
       </section>
     </main>

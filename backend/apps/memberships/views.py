@@ -1,10 +1,13 @@
 
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from apps.authorization.access import get_company_permissions
 from apps.memberships.models import CompanyMembership
-from apps.memberships.serializers import CompanyMembershipSerializer
 from apps.memberships.permissions.company_access import HasActiveCompany
+from apps.memberships.serializers import CompanyMembershipSerializer
 
 
 class MyCompaniesView(ListAPIView):
@@ -17,23 +20,22 @@ class MyCompaniesView(ListAPIView):
             .filter(
                 user=self.request.user,
                 status=CompanyMembership.Status.ACTIVE,
-                company__status="active",
             )
             .select_related("company")
             .order_by("company__name")
         )
 
 
-from rest_framework.views import APIView
-from rest_framework.response import Response
-
-
-class CompanyContextTestView(APIView):
+class CompanyContextView(APIView):
     permission_classes = [IsAuthenticated, HasActiveCompany]
 
     def get(self, request):
+        permissions = get_company_permissions(
+            user=request.user,
+            company=request.company,
+        )
+
         return Response({
-            "message": "Company access verified.",
             "company": {
                 "id": request.company.id,
                 "name": request.company.name,
@@ -42,4 +44,5 @@ class CompanyContextTestView(APIView):
                 "id": request.company_membership.id,
                 "role": request.company_membership.role,
             },
+            "permissions": sorted(permissions),
         })

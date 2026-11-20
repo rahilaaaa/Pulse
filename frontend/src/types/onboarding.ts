@@ -1,5 +1,5 @@
-import type { ActiveCompany } from "./auth";
-import type { CompanyModule, ModuleKey } from "./companyModules";
+
+import type {  ModuleKey } from "./companyModules";
 
 export interface CompanySetupRequest {
   name: string;

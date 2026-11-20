@@ -122,3 +122,42 @@ class InvitationResendAttempt(models.Model):
 
     def __str__(self):
         return f"Resend attempt for {self.invitation.email}"
+
+
+
+class InvitationRole(models.Model):
+    """
+    Connects an invitation to one or more company-specific roles.
+    """
+
+    invitation = models.ForeignKey(
+        Invitation,
+        on_delete=models.CASCADE,
+        related_name="role_assignments",
+    )
+
+    role = models.ForeignKey(
+        "authorization.CompanyRole",
+        on_delete=models.PROTECT,
+        related_name="invitation_assignments",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "invitation_roles"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["invitation", "role"],
+                name="unique_invitation_role",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["role", "invitation"],
+                name="invitation_role_lookup_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.invitation_id} - {self.role.name}"
