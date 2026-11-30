@@ -20,8 +20,9 @@ export interface Permission {
   description: string;
   module_key: string;
   source: "CORE" | "PLUGIN";
+  category?: string;
+  category_label?: string;
 }
-
 export interface CompanyRole {
   id: number;
   name: string;

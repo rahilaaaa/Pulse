@@ -2,6 +2,7 @@
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from apps.plugin_manager.models import ModuleCatalog
 from apps.accounts.models import User
 from apps.companies.models import Company
 from apps.memberships.models import CompanyMembership
@@ -50,10 +51,34 @@ class CompanyModuleAPITests(TestCase):
             status=CompanyMembership.Status.ACTIVE,
         )
 
+        for module_key, module_name in [
+            ("hrms", "HRMS"),
+            ("project_management", "Project Management"),
+        ]:
+            ModuleCatalog.objects.update_or_create(
+                key=module_key,
+                defaults={
+                    "name": module_name,
+                    "description": module_name,
+                    "version": "1.0.0",
+                    "status": ModuleCatalog.Status.AVAILABLE,
+                    "is_registered": True,
+                },
+            )
+
     def authenticate_as(self, user):
         self.client.force_authenticate(
             user=user,
             token={"company_id": self.company.id},
+        )
+
+    def create_module(self, is_enabled=True):
+        return CompanyModule.objects.create(
+            company=self.company,
+            module_key="hrms",
+            status=CompanyModule.Status.INSTALLED,
+            is_enabled=is_enabled,
+            installed_by=self.owner,
         )
 
     def test_available_modules_requires_authentication(self):
@@ -79,6 +104,32 @@ class CompanyModuleAPITests(TestCase):
         self.assertIn("hrms", module_keys)
         self.assertIn("project_management", module_keys)
 
+    def test_available_modules_include_enablement_fields(self):
+        self.create_module(is_enabled=False)
+        self.authenticate_as(self.owner)
+
+        response = self.client.get(
+            "/api/company-modules/available/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        hrms = next(
+            module
+            for module in response.data
+            if module["key"] == "hrms"
+        )
+
+        self.assertEqual(
+            hrms["installation_status"],
+            "installed",
+        )
+
+        self.assertFalse(hrms["is_enabled"])
+        self.assertFalse(hrms["can_access"])
+        self.assertTrue(hrms["can_enable"])
+        self.assertFalse(hrms["can_disable"])
+
     def test_owner_can_install_module(self):
         self.authenticate_as(self.owner)
 
@@ -90,10 +141,13 @@ class CompanyModuleAPITests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["module_key"], "hrms")
+
         self.assertEqual(
             response.data["status"],
             CompanyModule.Status.INSTALLED,
         )
+
+        self.assertTrue(response.data["is_enabled"])
 
     def test_member_cannot_install_module(self):
         self.authenticate_as(self.member)
@@ -113,14 +167,94 @@ class CompanyModuleAPITests(TestCase):
             ).exists()
         )
 
-    def test_owner_can_uninstall_module(self):
-        CompanyModule.objects.create(
-            company=self.company,
-            module_key="hrms",
-            status=CompanyModule.Status.INSTALLED,
-            installed_by=self.owner,
+    def test_owner_can_disable_module(self):
+        module = self.create_module(is_enabled=True)
+        self.authenticate_as(self.owner)
+
+        response = self.client.post(
+            "/api/company-modules/disable/",
+            {"module_key": "hrms"},
+            format="json",
         )
 
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            response.data["status"],
+            CompanyModule.Status.INSTALLED,
+        )
+
+        self.assertFalse(response.data["is_enabled"])
+
+        module.refresh_from_db()
+
+        self.assertEqual(
+            module.status,
+            CompanyModule.Status.INSTALLED,
+        )
+
+        self.assertFalse(module.is_enabled)
+
+    def test_owner_can_enable_disabled_module(self):
+        module = self.create_module(is_enabled=False)
+        self.authenticate_as(self.owner)
+
+        response = self.client.post(
+            "/api/company-modules/enable/",
+            {"module_key": "hrms"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            response.data["status"],
+            CompanyModule.Status.INSTALLED,
+        )
+
+        self.assertTrue(response.data["is_enabled"])
+
+        module.refresh_from_db()
+
+        self.assertTrue(module.is_enabled)
+
+    def test_member_cannot_enable_module(self):
+        self.create_module(is_enabled=False)
+        self.authenticate_as(self.member)
+
+        response = self.client.post(
+            "/api/company-modules/enable/",
+            {"module_key": "hrms"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_member_cannot_disable_module(self):
+        self.create_module(is_enabled=True)
+        self.authenticate_as(self.member)
+
+        response = self.client.post(
+            "/api/company-modules/disable/",
+            {"module_key": "hrms"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_owner_cannot_enable_uninstalled_module(self):
+        self.authenticate_as(self.owner)
+
+        response = self.client.post(
+            "/api/company-modules/enable/",
+            {"module_key": "hrms"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_owner_can_uninstall_module(self):
+        module = self.create_module(is_enabled=True)
         self.authenticate_as(self.owner)
 
         response = self.client.post(
@@ -130,16 +264,45 @@ class CompanyModuleAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
         self.assertEqual(
             response.data["status"],
             CompanyModule.Status.UNINSTALLED,
         )
+
+        self.assertFalse(response.data["is_enabled"])
+
+        module.refresh_from_db()
+
+        self.assertEqual(
+            module.status,
+            CompanyModule.Status.UNINSTALLED,
+        )
+
+        self.assertFalse(module.is_enabled)
+
+    def test_disabled_module_remains_in_installed_list(self):
+        self.create_module(is_enabled=False)
+        self.authenticate_as(self.owner)
+
+        response = self.client.get("/api/company-modules/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+
+        self.assertEqual(
+            response.data[0]["module_key"],
+            "hrms",
+        )
+
+        self.assertFalse(response.data[0]["is_enabled"])
 
     def test_uninstalled_module_is_not_in_installed_list(self):
         CompanyModule.objects.create(
             company=self.company,
             module_key="hrms",
             status=CompanyModule.Status.UNINSTALLED,
+            is_enabled=False,
             installed_by=self.owner,
         )
 

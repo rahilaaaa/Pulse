@@ -1,7 +1,11 @@
-
 from django.utils.text import slugify
 from rest_framework import serializers
 
+from apps.authorization.catalog import (
+    get_permission_category,
+    get_permission_category_label,
+)
+from apps.authorization.access import has_company_permission
 from apps.authorization.models import (
     CompanyRole,
     Permission,
@@ -10,6 +14,15 @@ from apps.authorization.models import (
 
 
 class PermissionSerializer(serializers.ModelSerializer):
+    category = serializers.SerializerMethodField()
+    category_label = serializers.SerializerMethodField()
+
+    def get_category(self, obj):
+        return get_permission_category(obj)
+
+    def get_category_label(self, obj):
+        return get_permission_category_label(obj)
+
     class Meta:
         model = Permission
         fields = [
@@ -19,6 +32,8 @@ class PermissionSerializer(serializers.ModelSerializer):
             "description",
             "module_key",
             "source",
+            "category",
+            "category_label",
         ]
         read_only_fields = fields
 
@@ -42,6 +57,14 @@ class CompanyRoleSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_permissions(self, obj):
+        request = self.context.get("request")
+        company = getattr(request, "company", None) if request else None
+        user = getattr(request, "user", None) if request else None
+        if not (company and user and has_company_permission(
+            user=user, company=company, permission="roles.permissions.view"
+        )):
+            return []
+
         permissions = (
             Permission.objects
             .filter(

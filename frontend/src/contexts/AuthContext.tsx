@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data;
   }, []);
 
-  // Select active company.
+  // Select an active company.
   const chooseCompany = useCallback(async (companyId: number) => {
     const response = await selectCompanyApi(companyId);
 
@@ -120,23 +120,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const invitedMembership = memberships.find(
         (membership) =>
           membership.company === companyId &&
-          membership.status === "active"
+          membership.status === "active" &&
+          membership.company_status === "active"
       );
 
       if (!invitedMembership) {
         throw new Error(
-          "Your account was created, but the invited company membership could not be found. Please select your company manually."
+          "Your account was created, but the invited company membership could not be found or is not active. Please select an available company manually."
         );
       }
 
-      // Automatically activate the invited company.
+      // Automatically select the invited company.
       await chooseCompany(companyId);
     },
     [loadCompanies, chooseCompany]
   );
 
   // Login.
-  const login = async (data: LoginRequest) => {
+  const login = useCallback(async (data: LoginRequest) => {
     const response = await loginUser(data);
 
     // Set access token before authenticated API requests.
@@ -167,10 +168,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       throw error;
     }
-  };
+  }, []);
 
   // Logout.
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await logoutUser();
     } finally {
@@ -181,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOnboardingStatus(null);
       setStoredCompanyId(null);
     }
-  };
+  }, []);
 
   // Handle authentication expiration from Axios.
   useEffect(() => {
@@ -213,42 +214,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const restoreSession = async () => {
       try {
+        // Refresh the access token using the refresh cookie.
         const response = await refreshAccessToken();
 
         if (!mounted) return;
 
         setAccessToken(response.access);
 
+        // Restore authenticated user.
         const currentUser = await getCurrentUser();
 
         if (!mounted) return;
 
         setUser(currentUser);
 
+        // Load all company memberships, including suspended ones.
         const memberships = await loadCompanies();
 
         if (!mounted) return;
 
         const storedCompanyId = getStoredCompanyId();
 
-        if (
-          storedCompanyId !== null &&
-          memberships.some(
-            (membership) =>
-              membership.company === storedCompanyId
-          )
-        ) {
-          const selection = await selectCompanyApi(storedCompanyId);
+        // Find the previously selected membership.
+        const storedMembership = memberships.find(
+          (membership) =>
+            membership.company === storedCompanyId
+        );
 
-          if (!mounted) return;
+        // Restore only if both membership and company are active.
+        const canRestoreCompany =
+          storedMembership !== undefined &&
+          storedMembership.status === "active" &&
+          storedMembership.company_status === "active";
 
-          setAccessToken(selection.access);
-          setActiveCompany(selection.active_company);
+        if (storedCompanyId !== null && canRestoreCompany) {
+          try {
+            const selection = await selectCompanyApi(storedCompanyId);
+
+            if (!mounted) return;
+
+            setAccessToken(selection.access);
+            setActiveCompany(selection.active_company);
+          } catch {
+            // The company may have become unavailable after
+            // memberships were loaded. Keep the login session.
+            if (!mounted) return;
+
+            setStoredCompanyId(null);
+            setActiveCompany(null);
+          }
         } else {
+          // Includes suspended, pending, removed, or unavailable
+          // memberships. Keep the user authenticated.
           setStoredCompanyId(null);
           setActiveCompany(null);
         }
       } catch {
+        // Authentication/session restoration failed.
         if (mounted) {
           setAccessToken(null);
           setUser(null);

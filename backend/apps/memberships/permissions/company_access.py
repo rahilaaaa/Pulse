@@ -1,6 +1,14 @@
+
 from rest_framework.permissions import BasePermission
+from rest_framework.exceptions import PermissionDenied
 
 from apps.memberships.models import CompanyMembership
+
+
+SUSPENDED_MEMBERSHIP_MESSAGE = (
+    "Your membership in this company has been suspended. "
+    "Please contact your company administrator."
+)
 
 
 class HasActiveCompany(BasePermission):
@@ -26,13 +34,26 @@ class HasActiveCompany(BasePermission):
             .filter(
                 user=request.user,
                 company_id=company_id,
-                status=CompanyMembership.Status.ACTIVE,
-                company__status="active",
             )
             .first()
         )
 
-        if membership is None:
+        
+
+        if (
+            membership is not None
+            and membership.status == CompanyMembership.Status.SUSPENDED
+        ):
+            raise PermissionDenied({
+                "code": "membership_suspended",
+                "detail": SUSPENDED_MEMBERSHIP_MESSAGE,
+            })
+
+        if (
+            membership is None
+            or membership.status != CompanyMembership.Status.ACTIVE
+            or membership.company.status != "active"
+        ):
             return False
 
         request.company = membership.company

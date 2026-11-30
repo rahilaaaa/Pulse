@@ -1,5 +1,6 @@
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import "./PlatformAdminPages.css";
 import { Link } from "react-router-dom";
 import { getPlatformAdminCompanies } from "../../api/platformAdmin";
@@ -29,7 +30,9 @@ function StatusBadge({ status }: { status: CompanyStatus }) {
 }
 
 export default function CompaniesPage() {
-  const [data, setData] = useState<PaginatedResponse<PlatformAdminCompany> | null>(null);
+  const [data, setData] = useState<
+    PaginatedResponse<PlatformAdminCompany> | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -37,7 +40,8 @@ export default function CompaniesPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CompanyStatus | "">("");
   const [industry, setIndustry] = useState("");
-  const [ordering, setOrdering] = useState<CompanyListParams["ordering"]>("-created_at");
+  const [ordering, setOrdering] =
+    useState<CompanyListParams["ordering"]>("-created_at");
   const [page, setPage] = useState(1);
 
   const loadCompanies = useCallback(async () => {
@@ -72,9 +76,9 @@ export default function CompaniesPage() {
     setSearch(searchInput.trim());
   }
 
-  function handleFilterChange(
-    setter: (value: string) => void,
-    value: string,
+  function handleFilterChange<T extends string>(
+    setter: React.Dispatch<React.SetStateAction<T>>,
+    value: T
   ) {
     setter(value);
     setPage(1);
@@ -88,6 +92,7 @@ export default function CompaniesPage() {
           <h1>Companies</h1>
           <p>Manage and monitor all registered companies.</p>
         </div>
+
         <div className="pa-heading-count">
           <strong>{data?.count ?? 0}</strong>
           <span>Total companies</span>
@@ -103,6 +108,7 @@ export default function CompaniesPage() {
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Search company, email or industry..."
             />
+
             <button type="submit" className="pa-button pa-button-primary">
               Search
             </button>
@@ -113,7 +119,10 @@ export default function CompaniesPage() {
               className="pa-select"
               value={status}
               onChange={(event) =>
-                handleFilterChange(setStatus, event.target.value)
+                handleFilterChange(
+                  setStatus,
+                  event.target.value as CompanyStatus | ""
+                )
               }
             >
               <option value="">All statuses</option>
@@ -135,7 +144,9 @@ export default function CompaniesPage() {
               className="pa-select"
               value={ordering}
               onChange={(event) => {
-                setOrdering(event.target.value as CompanyListParams["ordering"]);
+                setOrdering(
+                  event.target.value as CompanyListParams["ordering"]
+                );
                 setPage(1);
               }}
             >
@@ -152,7 +163,10 @@ export default function CompaniesPage() {
         {error && (
           <div className="pa-alert pa-alert-error">
             {error}
-            <button className="pa-text-button" onClick={() => void loadCompanies()}>
+            <button
+              className="pa-text-button"
+              onClick={() => void loadCompanies()}
+            >
               Retry
             </button>
           </div>
@@ -172,6 +186,7 @@ export default function CompaniesPage() {
                 <th />
               </tr>
             </thead>
+
             <tbody>
               {loading ? (
                 <tr>
@@ -194,12 +209,16 @@ export default function CompaniesPage() {
                         ID: {company.id}
                       </small>
                     </td>
+
                     <td>{company.industry || "—"}</td>
                     <td>{company.business_email || "—"}</td>
-                    <td><StatusBadge status={company.status} /></td>
+                    <td>
+                      <StatusBadge status={company.status} />
+                    </td>
                     <td>{company.active_memberships_count}</td>
                     <td>{company.installed_modules_count}</td>
                     <td>{formatDate(company.created_at)}</td>
+
                     <td>
                       <Link
                         className="pa-table-link"
@@ -230,7 +249,9 @@ export default function CompaniesPage() {
             >
               Previous
             </button>
+
             <span>Page {page}</span>
+
             <button
               className="pa-button pa-button-secondary"
               disabled={loading || !data?.next}

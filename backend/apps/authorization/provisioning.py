@@ -31,6 +31,8 @@ SYSTEM_ROLE_DEFINITIONS = {
             "roles.update",
             "roles.delete",
             "roles.assign",
+            "roles.permissions.view",
+            "roles.permissions.update",
             "modules.view",
             "modules.install",
             "modules.uninstall",
@@ -38,46 +40,17 @@ SYSTEM_ROLE_DEFINITIONS = {
             "company.settings.update",
         },
     },
-    "admin": {
-        "name": "Legacy Admin",
-        "slug": "legacy-admin",
-        "is_system": True,
-        "is_protected": False,
-        "permissions": {
-            "dashboard.view",
-            "users.view",
-            "users.invite",
-            "users.update",
-            "modules.view",
-            "modules.install",
-            "modules.uninstall",
-            "company.settings.view",
-        },
-    },
-    "member": {
-        "name": "Basic Member",
-        "slug": "basic-member",
-        "is_system": True,
-        "is_protected": False,
-        "permissions": {
-            "dashboard.view",
-            "users.view",
-            "modules.view",
-        },
-    },
+   
 }
 
 
 @transaction.atomic
 def provision_company_system_roles(*, company):
     """
-    Create and synchronize the three company system roles.
+    Create and synchronize the protected Company Admin system role.
 
-    Also assign the matching system role to each existing membership
-    according to its legacy membership role.
-
-    This is a trusted provisioning operation. It is intentionally
-    separate from ordinary membership role-management services.
+    Automatically assign Company Admin to company owners only.
+    Other memberships must receive custom roles through role management.
     """
 
     locked_company = (
@@ -119,6 +92,7 @@ def provision_company_system_roles(*, company):
 
     roles_by_legacy_role = {}
 
+    # Create and synchronize the Company Admin system role.
     for legacy_role, definition in SYSTEM_ROLE_DEFINITIONS.items():
         role, created = CompanyRole.objects.get_or_create(
             company=locked_company,
@@ -156,7 +130,7 @@ def provision_company_system_roles(*, company):
             )
         )
 
-        # Remove stale permissions from system roles.
+        # Remove stale permissions from the system role.
         RolePermission.objects.filter(
             role=role,
         ).exclude(
@@ -181,25 +155,22 @@ def provision_company_system_roles(*, company):
 
         roles_by_legacy_role[legacy_role] = role
 
-    # Trusted assignment path. Ordinary membership services intentionally
-    # prohibit assigning protected roles.
-    memberships = (
+    # Assign the protected Company Admin role to owners only.
+    company_admin_role = roles_by_legacy_role["owner"]
+
+    owners = (
         CompanyMembership.objects
         .select_for_update()
-        .filter(company=locked_company)
+        .filter(
+            company=locked_company,
+            role=CompanyMembership.Role.OWNER,
+        )
     )
 
-    for membership in memberships:
-        role = roles_by_legacy_role.get(membership.role)
-
-        if role is None:
-            raise ValidationError(
-                f"Unsupported legacy membership role: {membership.role}"
-            )
-
+    for membership in owners:
         MembershipRole.objects.get_or_create(
             membership=membership,
-            role=role,
+            role=company_admin_role,
         )
 
     return roles_by_legacy_role

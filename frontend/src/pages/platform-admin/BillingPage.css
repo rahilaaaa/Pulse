@@ -1,0 +1,150 @@
+.pab-page {
+  gap: 24px;
+}
+
+.pab-pricing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pab-pricing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pab-pricing-card {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+}
+
+.pab-module-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.pab-module-heading h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pab-module-key {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.pab-module-status {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: var(--color-input);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.pab-status-available {
+  background: #e8f7ef;
+  color: #18794e;
+}
+
+.pab-status-maintenance {
+  background: #fff5df;
+  color: #966314;
+}
+
+.pab-status-disabled,
+.pab-status-retired {
+  background: #fff0f0;
+  color: #bd3737;
+}
+
+.pab-status-coming_soon {
+  background: #eff6ff;
+  color: #2457a7;
+}
+
+.pab-current-prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 0;
+  margin-top: 18px;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.pab-current-prices > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pab-current-prices span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.pab-current-prices strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.pab-edit-pricing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding-top: 18px;
+}
+
+.pab-edit-pricing .pa-field > span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pab-save-button {
+  min-width: 120px;
+}
+
+.pab-pricing-note {
+  padding: 17px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.pab-pricing-note strong {
+  font-size: 13px;
+}
+
+.pab-pricing-note p {
+  margin: 7px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+@media (max-width: 700px) {
+  .pab-current-prices {
+    grid-template-columns: 1fr;
+  }
+
+  .pab-edit-pricing {
+    grid-template-columns: 1fr;
+  }
+
+  .pab-save-button {
+    width: 100%;
+  }
+
+  .pab-module-heading {
+    flex-direction: column;
+  }
+}

@@ -9,7 +9,6 @@ from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.exceptions import (
-    NotFound,
     PermissionDenied as DRFPermissionDenied,
     ValidationError as DRFValidationError,
 )
@@ -28,14 +27,8 @@ from apps.companies.serializers.company import (
 )
 from apps.companies.serializers.onboarding import (
     CompanyOnboardingSetupSerializer,
-    CompanyOnboardingCompleteSerializer,
 )
 from apps.companies.services import complete_company_onboarding
-
-from apps.company_modules.services import (
-    ModuleNotAvailableError,
-    get_company_modules,
-)
 
 from apps.memberships.models import CompanyMembership
 from apps.memberships.permissions.company_access import HasActiveCompany
@@ -117,7 +110,7 @@ class CompanyOnboardingSetupView(APIView):
             )
 
             # Provision Company Admin and other system roles.
-            # This is inside the same transaction as company creation.
+            # This remains inside the company creation transaction.
             provision_company_system_roles(company=company)
 
         return Response(
@@ -148,21 +141,39 @@ class CompanyOnboardingStatusView(APIView):
             not request.user.is_active
             or not request.user.email_verified_at
         ):
-            return Response({
-                "step": "email_verification_required",
-                "onboarding_required": True,
-            })
+            return Response(
+                {
+                    "step": "email_verification_required",
+                    "onboarding_required": True,
+                }
+            )
 
         if not company.onboarding_completed:
             step = (
-                "module_selection"
+                "workspace_setup"
                 if membership.role == CompanyMembership.Role.OWNER
                 else "company_onboarding_incomplete"
             )
 
-            return Response({
-                "step": step,
-                "onboarding_required": True,
+            return Response(
+                {
+                    "step": step,
+                    "onboarding_required": True,
+                    "company": {
+                        "id": company.id,
+                        "name": company.name,
+                    },
+                    "membership": {
+                        "id": membership.id,
+                        "role": membership.role,
+                    },
+                }
+            )
+
+        return Response(
+            {
+                "step": "dashboard",
+                "onboarding_required": False,
                 "company": {
                     "id": company.id,
                     "name": company.name,
@@ -171,20 +182,8 @@ class CompanyOnboardingStatusView(APIView):
                     "id": membership.id,
                     "role": membership.role,
                 },
-            })
-
-        return Response({
-            "step": "dashboard",
-            "onboarding_required": False,
-            "company": {
-                "id": company.id,
-                "name": company.name,
-            },
-            "membership": {
-                "id": membership.id,
-                "role": membership.role,
-            },
-        })
+            }
+        )
 
 
 class CompanyOnboardingCompleteView(APIView):
@@ -194,20 +193,11 @@ class CompanyOnboardingCompleteView(APIView):
     ]
 
     def post(self, request):
-        serializer = CompanyOnboardingCompleteSerializer(
-            data=request.data
-        )
-        serializer.is_valid(raise_exception=True)
-
         try:
             company = complete_company_onboarding(
                 company=request.company,
                 user=request.user,
-                module_keys=serializer.validated_data["module_keys"],
             )
-
-        except ModuleNotAvailableError as exc:
-            raise NotFound(str(exc))
 
         except DjangoPermissionDenied as exc:
             raise DRFPermissionDenied(str(exc))
@@ -225,10 +215,6 @@ class CompanyOnboardingCompleteView(APIView):
                     "id": company.id,
                     "name": company.name,
                 },
-                "installed_modules": [
-                    module.module_key
-                    for module in get_company_modules(company)
-                ],
             },
             status=status.HTTP_200_OK,
         )

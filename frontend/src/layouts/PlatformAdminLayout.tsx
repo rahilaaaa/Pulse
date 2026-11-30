@@ -71,7 +71,22 @@ export default function PlatformAdminLayout() {
             <span className="pa-nav-icon">▧</span>
             Modules
           </NavLink>
+
+
+
+
+          <NavLink
+            to="/platform-admin/billing"
+            className={({ isActive }) =>
+              `pa-nav-link ${isActive ? "active" : ""}`
+            }
+          >
+            <span className="pa-nav-icon">₹</span>
+            Billing &amp; Subscriptions
+          </NavLink>
         </nav>
+
+        
 
         <div className="pa-sidebar-bottom">
           <div className="pa-user">

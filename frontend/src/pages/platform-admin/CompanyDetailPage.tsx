@@ -1,5 +1,6 @@
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import {
@@ -22,6 +23,7 @@ type StatusAction = "suspend" | "activate" | null;
 const emptyFields: EditableFields = {
   name: "",
   industry: "",
+  company_size: "",
   business_email: "",
   phone: "",
   address_line_1: "",
@@ -31,6 +33,7 @@ const emptyFields: EditableFields = {
   postal_code: "",
   country: "",
   website: "",
+  
 };
 
 function formatDate(value: string) {
@@ -75,6 +78,7 @@ export default function CompanyDetailPage() {
       setForm({
         name: result.name ?? "",
         industry: result.industry ?? "",
+        company_size: result.company_size ?? "",
         business_email: result.business_email ?? "",
         phone: result.phone ?? "",
         address_line_1: result.address_line_1 ?? "",
@@ -287,6 +291,7 @@ export default function CompanyDetailPage() {
             [
               ["name", "Company name"],
               ["industry", "Industry"],
+              ["company_size", "Company_size"],
               ["business_email", "Business email"],
               ["phone", "Phone"],
               ["address_line_1", "Address line 1"],

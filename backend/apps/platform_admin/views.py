@@ -28,6 +28,13 @@ from .services import (
 )
 
 
+from apps.plugin_manager.models import ModuleCatalog
+from apps.plugin_manager.services import set_module_status, sync_registered_plugins
+from django.db import transaction
+
+from .serializers import UpdateModuleStatusSerializer
+
+
 class PlatformAdminAccessView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -169,9 +176,10 @@ class PlatformAdminModuleCompaniesView(ListAPIView):
     def get_queryset(self):
         module_key = self.kwargs["module_key"]
 
-        registry = settings.PULSE_PLUGIN_REGISTRY
+        # Ensure registered plugins have catalog entries.
+        sync_registered_plugins()
 
-        if registry.get_plugin(module_key) is None:
+        if not ModuleCatalog.objects.filter(key=module_key).exists():
             raise NotFound("Module not found.")
 
         return (
@@ -183,3 +191,30 @@ class PlatformAdminModuleCompaniesView(ListAPIView):
             .select_related("company")
             .order_by("company__name", "company_id")
         )
+
+
+class PlatformAdminModuleAvailabilityView(APIView):
+    permission_classes = [IsPlatformAdmin]
+
+    @transaction.atomic
+    def patch(self, request, module_key):
+        serializer = UpdateModuleStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            module = set_module_status(
+                module_key=module_key,
+                status=serializer.validated_data["status"],
+                user=request.user,
+            )
+        except ModuleCatalog.DoesNotExist:
+            raise NotFound("Module not found.")
+        except ValueError as exc:
+            raise ValidationError({"status": str(exc)})
+
+        return Response({
+            "key": module.key,
+            "name": module.name,
+            "status": module.status,
+            "is_registered": module.is_registered,
+        })

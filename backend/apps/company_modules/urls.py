@@ -26,4 +26,14 @@ urlpatterns = [
         views.UninstallCompanyModuleView.as_view(),
         name="uninstall",
     ),
+    path(
+        "enable/",
+        views.EnableCompanyModuleView.as_view(),
+        name="enable",
+    ),
+    path(
+        "disable/",
+        views.DisableCompanyModuleView.as_view(),
+        name="disable",
+    ),
 ]

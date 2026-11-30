@@ -14,7 +14,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.authorization.models import CompanyRole, Permission
-from apps.authorization.permissions import CanManageCompanyRoles
+from apps.authorization.permissions import (
+    CanManageCompanyRoles,
+    CanViewPermissionCatalog,
+    CanUpdateRolePermissions,
+)
 from apps.authorization.serializers import (
     CompanyRoleSerializer,
     CreateCompanyRoleSerializer,
@@ -61,7 +65,28 @@ class CompanyRoleListCreateView(ListCreateAPIView):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["company"] = self.request.company
+        context["request"] = self.request
         return context
+
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        self.perform_create(serializer)
+
+        response_serializer = CompanyRoleSerializer(
+            serializer.instance,
+            context=self.get_serializer_context(),
+        )
+
+        headers = self.get_success_headers(response_serializer.data)
+
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -105,6 +130,7 @@ class CompanyRoleDetailView(RetrieveUpdateDestroyAPIView):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["company"] = self.request.company
+        context["request"] = self.request
         return context
 
     @transaction.atomic
@@ -168,7 +194,7 @@ class PermissionListView(ListAPIView):
     permission_classes = [
         IsAuthenticated,
         HasActiveCompany,
-        CanManageCompanyRoles,
+        CanViewPermissionCatalog,
     ]
 
     serializer_class = PermissionSerializer
@@ -198,7 +224,7 @@ class ReplaceCompanyRolePermissionsView(APIView):
     permission_classes = [
         IsAuthenticated,
         HasActiveCompany,
-        CanManageCompanyRoles,
+        CanUpdateRolePermissions,
     ]
 
     def put(self, request, role_id):
@@ -239,6 +265,7 @@ class ReplaceCompanyRolePermissionsView(APIView):
 
         response_serializer = CompanyRoleSerializer(
             updated_role,
+            context={"request": request, "company": request.company},
         )
 
         return Response(response_serializer.data)

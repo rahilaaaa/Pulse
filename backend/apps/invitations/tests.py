@@ -400,10 +400,10 @@ class InvitationAPITests(APITestCase):
             is_protected=True,
         )
 
-        self.member_role = self.create_role(
+        self.employee_role = self.create_role(
             self.company,
-            "Basic Member",
-            "basic-member",
+            "Employee",
+            "employee",
         )
 
         self.manager_role = self.create_role(
@@ -419,7 +419,7 @@ class InvitationAPITests(APITestCase):
 
         self.assign_role(
             self.member_membership,
-            self.member_role,
+            self.employee_role,
         )
 
         self.permissions = {
@@ -441,7 +441,7 @@ class InvitationAPITests(APITestCase):
         )
 
         self.assign_permissions(
-            self.member_role,
+            self.employee_role,
             ["users.view"],
         )
 
@@ -535,7 +535,7 @@ class InvitationAPITests(APITestCase):
         return create_invitation(
             company=self.company,
             email=email,
-            role_ids=[self.member_role.pk],
+            role_ids=[self.employee_role.pk],
             invited_by=self.admin_user,
         )
 
@@ -560,7 +560,7 @@ class InvitationAPITests(APITestCase):
 
         self.assertEqual(
             response.data[0]["assigned_roles"][0]["role_slug"],
-            "basic-member",
+            "employee",
         )
 
     @patch("apps.invitations.views.send_invitation_email")
@@ -571,7 +571,7 @@ class InvitationAPITests(APITestCase):
                 {
                     "email": "newemployee@example.com",
                     "role_ids": [
-                        self.member_role.pk,
+                        self.employee_role.pk,
                         self.manager_role.pk,
                     ],
                 },
@@ -601,7 +601,7 @@ class InvitationAPITests(APITestCase):
 
     def test_invitation_creation_requires_role_assignment_permission(self):
         self.assign_permissions(
-            self.member_role,
+            self.employee_role,
             ["users.invite"],
         )
 
@@ -611,7 +611,7 @@ class InvitationAPITests(APITestCase):
             self.invitation_url,
             {
                 "email": "newemployee@example.com",
-                "role_ids": [self.member_role.pk],
+                "role_ids": [self.employee_role.pk],
             },
             format="json",
         )
@@ -629,7 +629,7 @@ class InvitationAPITests(APITestCase):
 
     def test_user_without_users_view_cannot_list_invitations(self):
         RolePermission.objects.filter(
-            role=self.member_role,
+            role=self.employee_role,
             permission=self.permissions["users.view"],
         ).delete()
 
@@ -672,7 +672,7 @@ class InvitationAPITests(APITestCase):
 
     def test_resend_requires_only_users_invite(self):
         self.assign_permissions(
-            self.member_role,
+            self.employee_role,
             ["users.invite"],
         )
 
@@ -720,7 +720,7 @@ class InvitationAPITests(APITestCase):
 
     def test_revoke_requires_users_invite(self):
         self.assign_permissions(
-            self.member_role,
+            self.employee_role,
             ["users.invite"],
         )
 
@@ -773,7 +773,7 @@ class InvitationAPITests(APITestCase):
             company=self.company,
             email=self.invited_user.email,
             role_ids=[
-                self.member_role.pk,
+                self.employee_role.pk,
                 self.manager_role.pk,
             ],
             invited_by=self.admin_user,
@@ -809,7 +809,7 @@ class InvitationAPITests(APITestCase):
 
         self.assertEqual(
             returned_role_slugs,
-            {"basic-member", "hr-manager"},
+            {"employee", "hr-manager"},
         )
 
         invitation.refresh_from_db()

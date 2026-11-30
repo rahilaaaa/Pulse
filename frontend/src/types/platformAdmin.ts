@@ -25,6 +25,7 @@ export interface PlatformAdminCompany {
   id: number;
   name: string;
   industry: string;
+  company_size: string;
   business_email: string;
   phone: string;
   status: CompanyStatus;
@@ -46,15 +47,23 @@ export interface PlatformAdminCompanyDetail extends PlatformAdminCompany {
   updated_at: string;
 }
 
+export type ModuleLifecycleStatus =
+  | "coming_soon"
+  | "available"
+  | "disabled"
+  | "maintenance"
+  | "retired";
+
 export interface PlatformAdminModule {
   key: string;
   name: string;
   version: string;
   description: string;
+  status: ModuleLifecycleStatus;
+  is_registered: boolean;
   installed_companies: number;
   uninstalled_companies: number;
 }
-
 export interface PlatformAdminModuleCompany {
   company_id: number;
   company_name: string;
@@ -84,6 +93,7 @@ export interface CompanyListParams {
 export interface CompanyUpdatePayload {
   name?: string;
   industry?: string;
+  company_size: string;
   business_email?: string;
   phone?: string;
   address_line_1?: string;
@@ -93,4 +103,21 @@ export interface CompanyUpdatePayload {
   postal_code?: string;
   country?: string;
   website?: string;
+}
+
+export interface PlatformAdminModulePricing {
+  id: number;
+  module_key: string;
+  module_name: string;
+  module_status: ModuleLifecycleStatus;
+  monthly_price: string | null;
+  yearly_price: string | null;
+  currency: "INR";
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ModulePricingUpdatePayload {
+  monthly_price: string;
+  yearly_price: string;
 }

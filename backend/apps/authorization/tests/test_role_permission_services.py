@@ -58,8 +58,8 @@ class RolePermissionServiceTests(TestCase):
 
         cls.system_role = CompanyRole.objects.create(
             company=cls.company,
-            name="Legacy Admin",
-            slug="legacy-admin",
+            name="System Role",
+            slug="system-role",
             is_system=True,
             is_protected=False,
         )
@@ -199,7 +199,7 @@ class RolePermissionServiceTests(TestCase):
         with self.assertRaises(ValidationError):
             update_company_role(
                 role=self.role,
-                name="Legacy Admin",
+                name="Company Admin",
             )
 
         self.role.refresh_from_db()

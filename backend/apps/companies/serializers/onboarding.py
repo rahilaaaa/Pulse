@@ -1,6 +1,6 @@
 
 import re
-
+from apps.companies.models import Company
 from rest_framework import serializers
 
 
@@ -16,6 +16,10 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
 
     name = serializers.CharField(max_length=255)
     industry = serializers.CharField(max_length=100)
+    company_size = serializers.ChoiceField(
+                choices=Company.CompanySize.choices,
+                required=True,
+        )
     business_email = serializers.EmailField()
     phone = serializers.CharField(max_length=30)
 
@@ -45,6 +49,7 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
         default="",
     )
 
+    
     def validate_name(self, value):
         value = value.strip()
 
@@ -63,6 +68,13 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
                 "Industry is required."
             )
 
+        return value
+
+    def validate_company_size(self, value):
+        if value not in Company.CompanySize.values:
+            raise serializers.ValidationError(
+                "Please select a valid company size."
+            )
         return value
 
     def validate_business_email(self, value):
@@ -155,19 +167,3 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
 
         return value
 
-
-class CompanyOnboardingCompleteSerializer(serializers.Serializer):
-    module_keys = serializers.ListField(
-        child=serializers.SlugField(max_length=100),
-        required=True,
-        allow_empty=True,
-        max_length=20,
-    )
-
-    def validate_module_keys(self, value):
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError(
-                "Duplicate module selections are not allowed."
-            )
-
-        return value

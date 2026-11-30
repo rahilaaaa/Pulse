@@ -18,13 +18,14 @@ from apps.memberships.models import (
 
 class CompanyMembershipAPITests(APITestCase):
 
+
     def setUp(self):
         self.company = self.create_company("Company One")
         self.other_company = self.create_company("Company Two")
 
         # Create users.
         self.admin_user = self.create_user("admin@example.com")
-        self.legacy_user = self.create_user("legacy@example.com")
+        self.limited_user = self.create_user("limited@example.com")
         self.member_user = self.create_user("member@example.com")
 
         # Create memberships.
@@ -33,8 +34,8 @@ class CompanyMembershipAPITests(APITestCase):
             self.company,
         )
 
-        self.legacy_membership = self.create_membership(
-            self.legacy_user,
+        self.limited_membership = self.create_membership(
+            self.limited_user,
             self.company,
         )
 
@@ -51,16 +52,16 @@ class CompanyMembershipAPITests(APITestCase):
             is_protected=True,
         )
 
-        self.legacy_role = self.create_role(
+        self.limited_role = self.create_role(
             self.company,
-            "Legacy Admin",
-            "legacy-admin",
+            "Membership Manager",
+            "membership-manager",
         )
 
-        self.basic_role = self.create_role(
+        self.employee_role = self.create_role(
             self.company,
-            "Basic Member",
-            "basic-member",
+            "Employee",
+            "employee",
         )
 
         self.extra_role = self.create_role(
@@ -77,8 +78,8 @@ class CompanyMembershipAPITests(APITestCase):
 
         # Assign roles to memberships.
         self.assign_role(self.admin_membership, self.admin_role)
-        self.assign_role(self.legacy_membership, self.legacy_role)
-        self.assign_role(self.target_membership, self.basic_role)
+        self.assign_role(self.limited_membership, self.limited_role)
+        self.assign_role(self.target_membership, self.employee_role)
 
         # Register required permissions.
         self.permissions = {
@@ -102,18 +103,18 @@ class CompanyMembershipAPITests(APITestCase):
             ],
         )
 
-        # Legacy Admin permissions.
+        # Membership Manager permissions.
         self.assign_permissions(
-            self.legacy_role,
+            self.limited_role,
             [
                 "users.view",
                 "users.update",
             ],
         )
 
-        # Basic Member permissions.
+        # Employee permissions.
         self.assign_permissions(
-            self.basic_role,
+            self.employee_role,
             ["users.view"],
         )
 
@@ -238,8 +239,8 @@ class CompanyMembershipAPITests(APITestCase):
             status.HTTP_200_OK,
         )
 
-    def test_legacy_admin_can_update_regular_member_status(self):
-        self.authenticate_as(self.legacy_user)
+    def test_limited_custom_role_can_update_regular_member_status(self):
+        self.authenticate_as(self.limited_user)
 
         response = self.patch_member(
             self.target_membership,
@@ -251,8 +252,8 @@ class CompanyMembershipAPITests(APITestCase):
             status.HTTP_200_OK,
         )
 
-    def test_legacy_admin_cannot_suspend_member(self):
-        self.authenticate_as(self.legacy_user)
+    def test_limited_custom_role_cannot_suspend_member(self):
+        self.authenticate_as(self.limited_user)
 
         response = self.patch_member(
             self.target_membership,
@@ -271,8 +272,8 @@ class CompanyMembershipAPITests(APITestCase):
             CompanyMembership.Status.ACTIVE,
         )
 
-    def test_legacy_admin_cannot_assign_roles(self):
-        self.authenticate_as(self.legacy_user)
+    def test_limited_custom_role_cannot_assign_roles(self):
+        self.authenticate_as(self.limited_user)
 
         response = self.patch_member(
             self.target_membership,
@@ -298,7 +299,7 @@ class CompanyMembershipAPITests(APITestCase):
             self.target_membership,
             {
                 "role_ids": [
-                    self.basic_role.pk,
+                    self.employee_role.pk,
                     self.extra_role.pk,
                 ]
             },
@@ -321,7 +322,7 @@ class CompanyMembershipAPITests(APITestCase):
         self.assertEqual(
             assigned_ids,
             {
-                self.basic_role.pk,
+                self.employee_role.pk,
                 self.extra_role.pk,
             },
         )
@@ -428,7 +429,7 @@ class CompanyMembershipAPITests(APITestCase):
         self.assertTrue(
             MembershipRole.objects.filter(
                 membership=self.target_membership,
-                role=self.basic_role,
+                role=self.employee_role,
             ).exists()
         )
 
@@ -479,9 +480,9 @@ class CompanyMembershipAPITests(APITestCase):
             target_data["assigned_roles"],
             [
                 {
-                    "id": self.basic_role.pk,
-                    "name": "Basic Member",
-                    "slug": "basic-member",
+                    "id": self.employee_role.pk,
+                    "name": "Employee",
+                    "slug": "employee",
                 }
             ],
         )
@@ -511,7 +512,7 @@ class CompanyMembershipAPITests(APITestCase):
         self.assertEqual(
             returned_role_ids,
             {
-                self.basic_role.pk,
+                self.employee_role.pk,
                 self.extra_role.pk,
             },
         )
@@ -544,7 +545,7 @@ class CompanyMembershipAPITests(APITestCase):
             self.target_membership,
             {
                 "role_ids": [
-                    self.basic_role.pk,
+                    self.employee_role.pk,
                     self.extra_role.pk,
                 ]
             },
@@ -572,7 +573,7 @@ class CompanyMembershipAPITests(APITestCase):
         self.assertEqual(
             returned_role_ids,
             {
-                self.basic_role.pk,
+                self.employee_role.pk,
                 self.extra_role.pk,
             },
         )
@@ -706,7 +707,7 @@ class CompanyMembershipAPITests(APITestCase):
         )
 
         RolePermission.objects.create(
-            role=self.basic_role,
+            role=self.employee_role,
             permission=inactive_permission,
         )
 

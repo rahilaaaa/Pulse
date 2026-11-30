@@ -58,10 +58,17 @@ class PluginAccessSecurityTests(TestCase):
         )
 
     def install_module(self, company, module_key):
+        """
+        Create an installed and enabled module.
+
+        This represents a successfully installed module
+        that is available to the company.
+        """
         return CompanyModule.objects.create(
             company=company,
             module_key=module_key,
             status=CompanyModule.Status.INSTALLED,
+            is_enabled=True,
             installed_by=self.user,
         )
 
@@ -99,6 +106,37 @@ class PluginAccessSecurityTests(TestCase):
             response.data["company"]["id"],
             self.company_a.id,
         )
+
+    def test_disabled_hrms_returns_403(self):
+        module = self.install_module(
+            self.company_a,
+            "hrms",
+        )
+
+        self.authenticate_for_company(self.company_a)
+
+        # Initially accessible.
+        first_response = self.client.get("/api/plugins/hrms/")
+        self.assertEqual(first_response.status_code, 200)
+
+        # Disable without uninstalling.
+        module.is_enabled = False
+        module.save(
+            update_fields=["is_enabled", "updated_at"],
+        )
+
+        # Access must now be blocked.
+        second_response = self.client.get("/api/plugins/hrms/")
+        self.assertEqual(second_response.status_code, 403)
+
+        # Installation must remain intact.
+        module.refresh_from_db()
+
+        self.assertEqual(
+            module.status,
+            CompanyModule.Status.INSTALLED,
+        )
+        self.assertFalse(module.is_enabled)
 
     def test_uninstalled_project_management_returns_403(self):
         self.authenticate_for_company(self.company_a)
@@ -149,10 +187,27 @@ class PluginAccessSecurityTests(TestCase):
         first_response = self.client.get("/api/plugins/hrms/")
         self.assertEqual(first_response.status_code, 200)
 
-        # Disable the module.
+        # Uninstall the module.
         module.status = CompanyModule.Status.UNINSTALLED
-        module.save(update_fields=["status", "updated_at"])
+        module.is_enabled = False
+
+        module.save(
+            update_fields=[
+                "status",
+                "is_enabled",
+                "updated_at",
+            ]
+        )
 
         # Access should now be blocked.
         second_response = self.client.get("/api/plugins/hrms/")
         self.assertEqual(second_response.status_code, 403)
+
+        # Verify both states.
+        module.refresh_from_db()
+
+        self.assertEqual(
+            module.status,
+            CompanyModule.Status.UNINSTALLED,
+        )
+        self.assertFalse(module.is_enabled)

@@ -1,4 +1,3 @@
-
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -16,8 +15,6 @@ class CompanyModule(models.Model):
         related_name="installed_modules",
     )
 
-    # Must match the plugin manifest key.
-    # Examples: hrms, project_management
     module_key = models.CharField(max_length=100)
 
     status = models.CharField(
@@ -27,9 +24,10 @@ class CompanyModule(models.Model):
         db_index=True,
     )
 
-    installed_at = models.DateTimeField(
-        default=timezone.now,
-    )
+    # Company-level activation state.
+    is_enabled = models.BooleanField(default=False, db_index=True)
+
+    installed_at = models.DateTimeField(default=timezone.now)
 
     uninstalled_at = models.DateTimeField(
         null=True,
@@ -45,7 +43,6 @@ class CompanyModule(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
-
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -64,10 +61,15 @@ class CompanyModule(models.Model):
                 fields=["company", "status"],
                 name="company_module_status_idx",
             ),
+            models.Index(
+                fields=["company", "is_enabled"],
+                name="company_module_enabled_idx",
+            ),
         ]
 
     def __str__(self):
         return (
             f"{self.company.name} - "
-            f"{self.module_key} ({self.status})"
+            f"{self.module_key} ({self.status}, "
+            f"{'enabled' if self.is_enabled else 'disabled'})"
         )

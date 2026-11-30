@@ -6,6 +6,10 @@ from apps.companies.models import Company
 from apps.company_modules.models import CompanyModule
 from apps.memberships.models import CompanyMembership
 
+from apps.plugin_manager.models import ModuleCatalog
+from apps.plugin_manager.services import sync_registered_plugins
+
+
 
 
 def get_platform_admin_overview():
@@ -62,8 +66,10 @@ def get_platform_admin_companies_queryset():
 
 def get_platform_admin_modules():
     """
-    Return registered platform modules with company installation statistics.
+    Return global module catalog entries with company statistics.
+    Includes planned modules that have no registered plugin code yet.
     """
+    sync_registered_plugins()
 
     installation_stats = (
         CompanyModule.objects
@@ -74,46 +80,36 @@ def get_platform_admin_modules():
     stats_by_module = {}
 
     for item in installation_stats:
-        module_key = item["module_key"]
-        module_status = item["status"]
-
-        stats_by_module.setdefault(
-            module_key,
+        stats = stats_by_module.setdefault(
+            item["module_key"],
             {
                 "installed_companies": 0,
                 "uninstalled_companies": 0,
             },
         )
 
-        if module_status == CompanyModule.Status.INSTALLED:
-            stats_by_module[module_key]["installed_companies"] = (
-                item["company_count"]
-            )
-
-        elif module_status == CompanyModule.Status.UNINSTALLED:
-            stats_by_module[module_key]["uninstalled_companies"] = (
-                item["company_count"]
-            )
-
-    registry = settings.PULSE_PLUGIN_REGISTRY
+        if item["status"] == CompanyModule.Status.INSTALLED:
+            stats["installed_companies"] = item["company_count"]
+        elif item["status"] == CompanyModule.Status.UNINSTALLED:
+            stats["uninstalled_companies"] = item["company_count"]
 
     modules = []
 
-    for manifest in registry.get_all_plugins():
-        module_stats = stats_by_module.get(
-            manifest.key,
-            {
-                "installed_companies": 0,
-                "uninstalled_companies": 0,
-            },
-        )
-
+    for catalog in ModuleCatalog.objects.all():
         modules.append({
-            "key": manifest.key,
-            "name": manifest.name,
-            "version": manifest.version,
-            "description": manifest.description,
-            **module_stats,
+            "key": catalog.key,
+            "name": catalog.name,
+            "version": catalog.version,
+            "description": catalog.description,
+            "status": catalog.status,
+            "is_registered": catalog.is_registered,
+            "installed_companies": stats_by_module.get(
+                catalog.key, {}
+            ).get("installed_companies", 0),
+            "uninstalled_companies": stats_by_module.get(
+                catalog.key, {}
+            ).get("uninstalled_companies", 0),
         })
 
     return modules
+

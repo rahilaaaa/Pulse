@@ -1,8 +1,10 @@
-from rest_framework import serializers
-from apps.company_modules.models import CompanyModule
+
 from rest_framework import serializers
 
 from apps.companies.models import Company
+from apps.company_modules.models import CompanyModule
+from apps.plugin_manager.models import ModuleCatalog
+
 
 class CompanyOverviewSerializer(serializers.Serializer):
     total = serializers.IntegerField()
@@ -33,6 +35,7 @@ class CompanyListSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "industry",
+            "company_size",
             "business_email",
             "phone",
             "status",
@@ -54,6 +57,7 @@ class CompanyDetailSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "industry",
+            "company_size",
             "business_email",
             "phone",
             "address_line_1",
@@ -70,6 +74,7 @@ class CompanyDetailSerializer(serializers.ModelSerializer):
             "installed_modules_count",
             "created_at",
             "updated_at",
+            
         ]
         read_only_fields = [
             "id",
@@ -83,10 +88,20 @@ class CompanyDetailSerializer(serializers.ModelSerializer):
 class PlatformAdminModuleSerializer(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    version = serializers.CharField()
+    version = serializers.CharField(allow_blank=True)
     description = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(
+        choices=ModuleCatalog.Status.choices
+    )
+    is_registered = serializers.BooleanField()
     installed_companies = serializers.IntegerField()
     uninstalled_companies = serializers.IntegerField()
+
+
+class UpdateModuleStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=ModuleCatalog.Status.choices
+    )
 
 
 class PlatformAdminModuleCompanySerializer(serializers.ModelSerializer):

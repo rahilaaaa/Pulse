@@ -16,4 +16,5 @@ class CurrentUserView(APIView):
             "first_name": user.first_name,
             "last_name": user.last_name,
             "email_verified": bool(user.email_verified_at),
+            # "last_login" : user.last_login
         })

@@ -5,7 +5,10 @@ import type {
   InternalAxiosRequestConfig,
 } from "axios";
 
-import { getStoredCompanyId } from "../utils/companySession";
+import {
+  getStoredCompanyId,
+  setStoredCompanyId,
+} from "../utils/companySession";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
@@ -47,19 +50,61 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Automatically refresh expired access tokens.
 api.interceptors.response.use(
   (response) => response,
+
   async (error: AxiosError) => {
     const originalRequest = error.config as
       | (InternalAxiosRequestConfig & { _retry?: boolean })
       | undefined;
 
-    if (!originalRequest || error.response?.status !== 401) {
+    const responseData = error.response?.data as
+      | {
+          code?: string;
+          detail?: string;
+        }
+      | undefined;
+
+    const requestUrl = originalRequest?.url || "";
+
+    const isLoginRequest = requestUrl.includes(
+      "/accounts/login/",
+    );
+
+    // --------------------------------------------------
+    // 1. Handle suspended company membership.
+    // --------------------------------------------------
+    //
+    // Do not redirect to login.
+    // The user should remain authenticated and return
+    // to the company-selection page.
+    //
+    // Login requests are excluded so LoginPage can handle
+    // any login validation response itself.
+    //
+    if (
+      responseData?.code === "membership_suspended" &&
+      !isLoginRequest
+    ) {
+      setAccessToken(null);
+      setStoredCompanyId(null);
+
+      window.dispatchEvent(
+        new Event("pulse:membership-suspended"),
+      );
+
+      window.location.replace("/companies");
+
       return Promise.reject(error);
     }
 
-    const url = originalRequest.url || "";
+    // --------------------------------------------------
+    // 2. Handle ordinary 401 responses.
+    // --------------------------------------------------
+
+    if (!originalRequest || error.response?.status !== 401) {
+      return Promise.reject(error);
+    }
 
     const excludedEndpoints = [
       "/accounts/login/",
@@ -68,10 +113,11 @@ api.interceptors.response.use(
       "/accounts/csrf/",
     ];
 
-    // Don't retry authentication endpoints or an already retried request.
     if (
       originalRequest._retry ||
-      excludedEndpoints.some((endpoint) => url.includes(endpoint))
+      excludedEndpoints.some((endpoint) =>
+        requestUrl.includes(endpoint),
+      )
     ) {
       return Promise.reject(error);
     }
@@ -79,7 +125,10 @@ api.interceptors.response.use(
     originalRequest._retry = true;
 
     try {
-      // Share one refresh request across concurrent API failures.
+      // --------------------------------------------------
+      // 3. Refresh the access token.
+      // --------------------------------------------------
+
       if (!refreshPromise) {
         refreshPromise = (async () => {
           try {
@@ -89,23 +138,30 @@ api.interceptors.response.use(
 
             const response = await api.post(
               "/accounts/token/refresh/",
-              companyId ? { company_id: companyId } : {},
+              companyId !== null
+                ? { company_id: companyId }
+                : {},
             );
 
-            const newToken = response.data.access as string;
+            const newToken = response.data.access as
+              | string
+              | undefined;
 
             if (!newToken) {
-              throw new Error("Refresh response did not contain an access token.");
+              throw new Error(
+                "Refresh response did not contain an access token.",
+              );
             }
 
             setAccessToken(newToken);
 
             return newToken;
-         } catch {
+          } catch {
             setAccessToken(null);
+            setStoredCompanyId(null);
 
             window.dispatchEvent(
-              new Event("pulse:auth-expired")
+              new Event("pulse:auth-expired"),
             );
 
             return null;
@@ -121,15 +177,20 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      // Retry the original request with the new access token.
-      originalRequest.headers.Authorization = `Bearer ${newToken}`;
+      // --------------------------------------------------
+      // 4. Retry original request.
+      // --------------------------------------------------
+
+      originalRequest.headers.Authorization =
+        `Bearer ${newToken}`;
 
       return api(originalRequest);
-   } catch (refreshError) {
+    } catch (refreshError) {
       setAccessToken(null);
+      setStoredCompanyId(null);
 
       window.dispatchEvent(
-        new Event("pulse:auth-expired")
+        new Event("pulse:auth-expired"),
       );
 
       return Promise.reject(refreshError);

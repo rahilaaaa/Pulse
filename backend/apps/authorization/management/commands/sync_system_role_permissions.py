@@ -20,35 +20,31 @@ ROLE_PERMISSION_MAP = {
         "roles.update",
         "roles.delete",
         "roles.assign",
+        "roles.permissions.view",
+        "roles.permissions.update",
         "modules.view",
         "modules.install",
         "modules.uninstall",
         "company.settings.view",
         "company.settings.update",
     },
-    "legacy-admin": {
-        "dashboard.view",
-        "users.view",
-        "users.invite",
-        "users.update",
-        "modules.view",
-        "modules.install",
-        "modules.uninstall",
-        "company.settings.view",
-    },
-    "basic-member": {
-        "dashboard.view",
-        "users.view",
-        "modules.view",
-    },
+    
 }
 
 
 class Command(BaseCommand):
     help = "Synchronize permissions assigned to company system roles."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Report planned changes without modifying role assignments.",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
+        dry_run = options["dry_run"]
         company_count = Company.objects.count()
 
         if company_count == 0:
@@ -127,8 +123,8 @@ class Command(BaseCommand):
                 permission_id__in=allowed_permission_ids
             )
 
-            deleted, _ = stale.delete()
-            removed_count += deleted
+            stale_count = stale.count()
+            removed_count += stale_count
 
             # Add missing permissions without creating duplicates.
             existing_ids = set(
@@ -137,24 +133,31 @@ class Command(BaseCommand):
 
             missing_ids = allowed_permission_ids - existing_ids
 
-            RolePermission.objects.bulk_create(
-                [
-                    RolePermission(
-                        role=role,
-                        permission_id=permission_id,
-                    )
-                    for permission_id in missing_ids
-                ],
-                ignore_conflicts=True,
-            )
+            if not dry_run:
+                stale.delete()
+                RolePermission.objects.bulk_create(
+                    [
+                        RolePermission(
+                            role=role,
+                            permission_id=permission_id,
+                        )
+                        for permission_id in missing_ids
+                    ],
+                    ignore_conflicts=True,
+                )
 
             created_count += len(missing_ids)
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                "System role permissions synchronized successfully."
+        if dry_run:
+            self.stdout.write(
+                self.style.WARNING("Dry run only: no role assignments were changed.")
             )
-        )
+        else:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    "System role permissions synchronized successfully."
+                )
+            )
         self.stdout.write(f"Companies: {company_count}")
         self.stdout.write(f"Roles processed: {len(roles)}")
         self.stdout.write(f"Permission assignments created: {created_count}")

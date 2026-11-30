@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, include
 
 from .views import (
     PlatformAdminAccessView,
@@ -8,6 +8,7 @@ from .views import (
     PlatformAdminCompanyStatusView,
     PlatformAdminModuleListView,
     PlatformAdminModuleCompaniesView,
+    PlatformAdminModuleAvailabilityView,
 )
 
 app_name = "platform_admin"
@@ -42,4 +43,15 @@ urlpatterns = [
         PlatformAdminModuleCompaniesView.as_view(),
         name="module-companies",
     ),
+
+    path(
+        "modules/<str:module_key>/availability/",
+        PlatformAdminModuleAvailabilityView.as_view(),
+        name="module-availability",
+    ),
+
+    path(
+    "billing/",
+    include("apps.billing.urls"),
+),
 ]

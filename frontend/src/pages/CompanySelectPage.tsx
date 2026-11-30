@@ -19,6 +19,71 @@ export default function CompanySelectPage() {
   const [selectingId, setSelectingId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
+  // --------------------------------------------------
+  // Membership status groups
+  // --------------------------------------------------
+
+  const activeCompanies = companies.filter(
+    (company) =>
+      company.status === "active" &&
+      company.company_status === "active",
+  );
+
+  const removedCompanies = companies.filter(
+    (company) => company.status === "removed",
+  );
+
+  const suspendedMemberships = companies.filter(
+    (company) => company.status === "suspended",
+  );
+
+  const suspendedCompanies = companies.filter(
+    (company) => company.company_status === "suspended",
+  );
+
+  const pendingCompanies = companies.filter(
+    (company) =>
+      company.status === "pending" ||
+      company.company_status === "pending",
+  );
+
+  // --------------------------------------------------
+  // Navigate after selecting a company
+  // --------------------------------------------------
+
+  const navigateAfterSelection = (step: string) => {
+    if (
+      step === "module_selection" ||
+      step === "company_onboarding_incomplete"
+    ) {
+      navigate("/onboarding/modules", { replace: true });
+      return;
+    }
+
+    if (step === "dashboard") {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+
+    navigate("/companies", { replace: true });
+  };
+
+  // --------------------------------------------------
+  // Open company
+  // --------------------------------------------------
+
+  const openCompany = async (companyId: number) => {
+    await chooseCompany(companyId);
+
+    const onboarding = await refreshOnboardingStatus();
+
+    navigateAfterSelection(onboarding.step);
+  };
+
+  // --------------------------------------------------
+  // Load memberships
+  // --------------------------------------------------
+
   useEffect(() => {
     let mounted = true;
 
@@ -28,23 +93,31 @@ export default function CompanySelectPage() {
 
         if (!mounted) return;
 
-        // No active memberships: the user can start company setup.
+        setError("");
+
+        // Only genuinely new users should go to company setup.
         if (memberships.length === 0) {
-          navigate("/company-setup", { replace: true });
+          navigate("/company-setup", {
+            replace: true,
+          });
           return;
         }
 
-        // Automatically open only one active company.
-        if (memberships.length === 1) {
-          const membership = memberships[0];
+        // Automatically open only one available active company.
+        const availableCompanies = memberships.filter(
+          (membership) =>
+            membership.status === "active" &&
+            membership.company_status === "active",
+        );
 
-          if (membership.company_status === "active") {
-            await openCompany(membership.company);
-          }
+        if (availableCompanies.length === 1) {
+          await openCompany(availableCompanies[0].company);
         }
       } catch {
         if (mounted) {
-          setError("Unable to load your companies. Please try again.");
+          setError(
+            "Unable to load your companies. Please try again.",
+          );
         }
       } finally {
         if (mounted) {
@@ -53,66 +126,58 @@ export default function CompanySelectPage() {
       }
     };
 
-    const openCompany = async (companyId: number) => {
-      await chooseCompany(companyId);
-
-      const onboarding = await refreshOnboardingStatus();
-
-      if (!mounted) return;
-
-      navigate(
-        onboarding.step === "module_selection" ||
-          onboarding.step === "company_onboarding_incomplete"
-          ? "/onboarding/modules"
-          : onboarding.step === "dashboard"
-            ? "/dashboard"
-            : "/companies",
-        { replace: true },
-      );
-    };
-
     void initialize();
 
     return () => {
       mounted = false;
     };
-  }, [loadCompanies, chooseCompany, refreshOnboardingStatus, navigate]);
+  }, [
+    loadCompanies,
+    chooseCompany,
+    refreshOnboardingStatus,
+    navigate,
+  ]);
+
+  // --------------------------------------------------
+  // Manually select company
+  // --------------------------------------------------
 
   const handleSelect = async (companyId: number) => {
     setError("");
     setSelectingId(companyId);
 
     try {
-      await chooseCompany(companyId);
-
-      const onboarding = await refreshOnboardingStatus();
-
-      navigate(
-        onboarding.step === "module_selection" ||
-          onboarding.step === "company_onboarding_incomplete"
-          ? "/onboarding/modules"
-          : onboarding.step === "dashboard"
-            ? "/dashboard"
-            : "/companies",
-        { replace: true },
-      );
+      await openCompany(companyId);
     } catch {
       setError(
-        "Unable to open this company. It may be suspended or unavailable. Please refresh and try again.",
+        "Unable to open this company. It may be suspended or unavailable.",
       );
     } finally {
       setSelectingId(null);
     }
   };
 
+  // --------------------------------------------------
+  // Logout
+  // --------------------------------------------------
+
   const handleLogout = async () => {
+    setError("");
+
     try {
       await logout();
-      navigate("/login", { replace: true });
+
+      navigate("/login", {
+        replace: true,
+      });
     } catch {
       setError("Unable to sign out. Please try again.");
     }
   };
+
+  // --------------------------------------------------
+  // Loading screen
+  // --------------------------------------------------
 
   if (loading) {
     return (
@@ -123,68 +188,9 @@ export default function CompanySelectPage() {
     );
   }
 
-  const suspendedCompanies = companies.filter(
-    (company) => company.company_status === "suspended",
-  );
-
-  const activeCompanies = companies.filter(
-    (company) => company.company_status === "active",
-  );
-
-  const pendingCompanies = companies.filter(
-    (company) => company.company_status === "pending",
-  );
-
-  // Dedicated suspended screen when no active company is available.
-  if (activeCompanies.length === 0 && suspendedCompanies.length > 0) {
-    return (
-      <main className="company-suspended-page">
-        <section className="company-suspended-card">
-          <div className="company-suspended-icon">
-            <span>!</span>
-          </div>
-
-          <span className="company-suspended-eyebrow">
-            COMPANY ACCESS RESTRICTED
-          </span>
-
-          <h1>Company access suspended</h1>
-
-          <p className="company-suspended-description">
-            Your company's access to Pulse has temporarily been suspended.
-            You cannot access its workspace or services at this time.
-          </p>
-
-          <div className="company-suspended-details">
-            <span>Company</span>
-            <strong>{suspendedCompanies[0].company_name}</strong>
-
-            <span>Account status</span>
-            <span className="company-suspended-status">
-              Suspended
-            </span>
-          </div>
-
-          <div className="company-suspended-information">
-            <strong>What happens next?</strong>
-            <p>
-              Your company information and existing data remain preserved.
-              Contact your platform administrator for assistance.
-              Access will be restored when the company is reactivated.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="company-suspended-signout"
-            onClick={handleLogout}
-          >
-            Sign out
-          </button>
-        </section>
-      </main>
-    );
-  }
+  // --------------------------------------------------
+  // Company selection screen
+  // --------------------------------------------------
 
   return (
     <main className="company-selection-page">
@@ -196,7 +202,9 @@ export default function CompanySelectPage() {
 
         <div className="company-selection-heading">
           <h1>Select your workspace</h1>
-          <p>Choose an active company to continue to your workspace.</p>
+          <p>
+            Choose an active company to continue to your workspace.
+          </p>
         </div>
 
         {error && (
@@ -205,16 +213,65 @@ export default function CompanySelectPage() {
           </div>
         )}
 
+        {/* Permanent membership removal message */}
+        {removedCompanies.length > 0 &&
+          activeCompanies.length === 0 && (
+            <div
+              className="company-selection-note"
+              role="status"
+            >
+              <strong>Company membership removed</strong>
+              <p>
+                Your membership with{" "}
+                {removedCompanies.length === 1
+                  ? removedCompanies[0].company_name
+                  : "one or more companies"}{" "}
+                has been permanently removed. You can no longer
+                access those workspaces. Please contact the
+                relevant company administrator if you need
+                assistance.
+              </p>
+            </div>
+          )}
+
+        {/* Suspended membership message */}
+        {suspendedMemberships.length > 0 &&
+          activeCompanies.length === 0 && (
+            <div
+              className="company-selection-note"
+              role="status"
+            >
+              <strong>Company membership suspended</strong>
+              <p>
+                Your membership with the affected company has
+                been suspended. Contact your company
+                administrator for assistance.
+              </p>
+            </div>
+          )}
+
+        {/* Company list */}
         <div className="company-list">
           {companies.map((company) => {
-            const suspended =
+            const membershipRemoved =
+              company.status === "removed";
+
+            const membershipSuspended =
+              company.status === "suspended";
+
+            const companySuspended =
               company.company_status === "suspended";
 
             const pending =
+              company.status === "pending" ||
               company.company_status === "pending";
 
+            const active =
+              company.status === "active" &&
+              company.company_status === "active";
+
             const disabled =
-              suspended || pending || selectingId !== null;
+              !active || selectingId !== null;
 
             return (
               <button
@@ -232,6 +289,7 @@ export default function CompanySelectPage() {
               >
                 <span className="company-option-info">
                   <strong>{company.company_name}</strong>
+
                   <small>
                     {company.company_industry} · {company.role}
                   </small>
@@ -239,9 +297,17 @@ export default function CompanySelectPage() {
 
                 {selectingId === company.company ? (
                   <span>Opening...</span>
-                ) : suspended ? (
+                ) : membershipRemoved ? (
+                  <span className="company-status-removed">
+                    Membership removed
+                  </span>
+                ) : membershipSuspended ? (
                   <span className="company-status-suspended">
-                    Suspended
+                    Membership suspended
+                  </span>
+                ) : companySuspended ? (
+                  <span className="company-status-suspended">
+                    Company suspended
                   </span>
                 ) : pending ? (
                   <span className="company-status-pending">
@@ -257,12 +323,22 @@ export default function CompanySelectPage() {
           })}
         </div>
 
-        {suspendedCompanies.length > 0 && activeCompanies.length > 0 && (
-          <p className="company-selection-note">
-            {suspendedCompanies.length} company access restriction(s).
-            You can continue using your active workspace.
-          </p>
-        )}
+        {removedCompanies.length > 0 &&
+          activeCompanies.length > 0 && (
+            <p className="company-selection-note">
+              Some memberships have been permanently removed.
+              You can continue using your active workspace.
+            </p>
+          )}
+
+        {(suspendedCompanies.length > 0 ||
+          suspendedMemberships.length > 0) &&
+          activeCompanies.length > 0 && (
+            <p className="company-selection-note">
+              Some company memberships are suspended.
+              You can continue using your active workspace.
+            </p>
+          )}
 
         {pendingCompanies.length > 0 && (
           <p className="company-selection-note">
@@ -273,7 +349,7 @@ export default function CompanySelectPage() {
         <button
           type="button"
           className="company-selection-signout"
-          onClick={handleLogout}
+          onClick={() => void handleLogout()}
         >
           Sign out
         </button>

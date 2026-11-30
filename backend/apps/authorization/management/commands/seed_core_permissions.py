@@ -58,7 +58,21 @@ CORE_PERMISSIONS = [
     {
         "codename": "roles.update",
         "name": "Update Roles",
-        "description": "Update custom company roles and permissions.",
+        "description": "Update custom company role names and descriptions.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.permissions.view",
+        "name": "View Role Permissions",
+        "description": "View the permission catalog and role permission assignments.",
+        "module_key": "core",
+        "source": Permission.Source.CORE,
+    },
+    {
+        "codename": "roles.permissions.update",
+        "name": "Update Role Permissions",
+        "description": "Assign and remove permissions from custom company roles.",
         "module_key": "core",
         "source": Permission.Source.CORE,
     },

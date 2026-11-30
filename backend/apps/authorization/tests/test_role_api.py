@@ -45,8 +45,8 @@ class CompanyRoleAPITests(APITestCase):
 
         self.member_role = self.create_role(
             self.company,
-            "Basic Member",
-            "basic-member",
+            "Employee",
+            "employee"
         )
 
         self.other_company_role = self.create_role(
@@ -80,6 +80,12 @@ class CompanyRoleAPITests(APITestCase):
         self.roles_delete_permission = self.create_permission(
             "roles.delete",
         )
+        self.roles_permissions_view_permission = self.create_permission(
+            "roles.permissions.view",
+        )
+        self.roles_permissions_update_permission = self.create_permission(
+            "roles.permissions.update",
+        )
 
         self.assign_permissions(
             self.admin_role,
@@ -88,6 +94,8 @@ class CompanyRoleAPITests(APITestCase):
                 self.roles_create_permission,
                 self.roles_update_permission,
                 self.roles_delete_permission,
+                self.roles_permissions_view_permission,
+                self.roles_permissions_update_permission,
             ],
         )
 
@@ -215,7 +223,8 @@ class CompanyRoleAPITests(APITestCase):
         }
 
         self.assertIn("Company Admin", role_names)
-        self.assertIn("Basic Member", role_names)
+        self.assertIn("Employee", role_names)
+        self.assertNotIn("Basic Member", role_names)
         self.assertNotIn("Other Company Role", role_names)
 
     def test_user_without_roles_view_cannot_list_roles(self):
@@ -325,7 +334,7 @@ class CompanyRoleAPITests(APITestCase):
 
         self.assertEqual(
             response.data["name"],
-            "Basic Member",
+            "Employee",
         )
 
     def test_user_cannot_retrieve_another_company_role(self):
@@ -483,8 +492,8 @@ class CompanyRoleAPITests(APITestCase):
     def test_company_admin_cannot_delete_system_role(self):
         system_role = self.create_role(
             self.company,
-            "Legacy Admin",
-            "legacy-admin",
+            "System Role",
+            "system-role",
             is_system=True,
         )
 
@@ -602,6 +611,34 @@ class CompanyRoleAPITests(APITestCase):
                 permission["module_key"],
                 "hrms",
             )
+
+    def test_permission_catalog_requires_dedicated_view_permission(self):
+        RolePermission.objects.create(
+            role=self.member_role,
+            permission=self.roles_view_permission,
+        )
+        self.authenticate_as(self.member_user)
+
+        response = self.client.get(self.permissions_url())
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_permission_catalog_returns_category_metadata(self):
+        self.create_permission("company.settings.view")
+        self.authenticate_as(self.admin_user)
+
+        response = self.client.get(self.permissions_url())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        company_permission = next(
+            item for item in response.data
+            if item["codename"] == "company.settings.view"
+        )
+        self.assertEqual(company_permission["category"], "company")
+        self.assertEqual(company_permission["category_label"], "Company")
 
     # ---------------------------------------------------------
     # ROLE PERMISSION REPLACEMENT TESTS

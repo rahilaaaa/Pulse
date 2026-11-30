@@ -5,6 +5,7 @@ export interface User {
   first_name: string;
   last_name: string;
   email_verified: boolean;
+  // last_login?:string | null
 }
 
 export interface LoginRequest {

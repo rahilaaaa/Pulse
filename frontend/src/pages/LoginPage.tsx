@@ -1,10 +1,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
+
 import {
   Link,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
+
 import axios from "axios";
 
 import { useAuth } from "../contexts/AuthContext";
@@ -20,9 +22,97 @@ import PasswordInput from "../components/PasswordInput";
 
 type InvitationStatus = "loading" | "valid" | "error";
 
+// --------------------------------------------------
+// Login API error handling.
+// --------------------------------------------------
+
+function getLoginErrorMessage(data: unknown): string {
+  const fallback =
+    "Unable to sign in. Please check your credentials.";
+
+  if (!data || typeof data !== "object") {
+    return fallback;
+  }
+
+  const response = data as Record<string, unknown>;
+
+  // Membership suspension.
+  if (response.code === "membership_suspended") {
+    return typeof response.detail === "string"
+      ? response.detail
+      : "Your company membership has been suspended. Please contact your company administrator for assistance.";
+  }
+
+  // Other application-level errors.
+  if (typeof response.detail === "string") {
+    return response.detail;
+  }
+
+  if (typeof response.message === "string") {
+    return response.message;
+  }
+
+  // DRF non-field validation errors.
+  if (Array.isArray(response.non_field_errors)) {
+    const messages = response.non_field_errors.filter(
+      (item): item is string => typeof item === "string",
+    );
+
+    if (messages.length > 0) {
+      return messages.join(" ");
+    }
+  }
+
+  // DRF field validation errors.
+  for (const field of ["email", "password"]) {
+    const fieldError = response[field];
+
+    if (Array.isArray(fieldError)) {
+      const messages = fieldError.filter(
+        (item): item is string => typeof item === "string",
+      );
+
+      if (messages.length > 0) {
+        return messages.join(" ");
+      }
+    }
+
+    if (typeof fieldError === "string") {
+      return fieldError;
+    }
+  }
+
+  return fallback;
+}
+
+// --------------------------------------------------
+// Invitation error handling.
+// --------------------------------------------------
+
+function getInvitationErrorMessage(data: unknown): string {
+  if (!data || typeof data !== "object") {
+    return "This invitation is invalid, expired, or unavailable.";
+  }
+
+  const response = data as Record<string, unknown>;
+
+  if (typeof response.detail === "string") {
+    return response.detail;
+  }
+
+  if (typeof response.message === "string") {
+    return response.message;
+  }
+
+  return "This invitation is invalid, expired, or unavailable.";
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  const suspensionReason =
+    searchParams.get("reason") === "membership_suspended";
 
   const invitationToken = searchParams.get("invitation_token");
   const invitationMode = Boolean(invitationToken);
@@ -32,7 +122,12 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    suspensionReason
+      ? "Your company membership has been suspended. You cannot access this company workspace at the moment. Please contact your company administrator for assistance."
+      : "",
+  );
+
   const [submitting, setSubmitting] = useState(false);
 
   const [invitationStatus, setInvitationStatus] =
@@ -43,7 +138,10 @@ export default function LoginPage() {
   const [invitation, setInvitation] =
     useState<ValidateInvitationResponse | null>(null);
 
-  // Validate invitation and retrieve its authoritative email.
+  // --------------------------------------------------
+  // Validate invitation and retrieve authoritative email.
+  // --------------------------------------------------
+
   useEffect(() => {
     let active = true;
 
@@ -61,9 +159,12 @@ export default function LoginPage() {
 
         if (!response.account_exists) {
           navigate(
-            `/register?invitation_token=${encodeURIComponent(invitationToken)}`,
+            `/register?invitation_token=${encodeURIComponent(
+              invitationToken,
+            )}`,
             { replace: true },
           );
+
           return;
         }
 
@@ -77,16 +178,8 @@ export default function LoginPage() {
         setInvitationStatus("error");
 
         if (axios.isAxiosError(err)) {
-          const data = err.response?.data as
-            | Record<string, unknown>
-            | undefined;
-
           setError(
-            typeof data?.detail === "string"
-              ? data.detail
-              : typeof data?.message === "string"
-                ? data.message
-                : "This invitation is invalid, expired, or unavailable.",
+            getInvitationErrorMessage(err.response?.data),
           );
         } else {
           setError("Unable to validate this invitation.");
@@ -97,6 +190,10 @@ export default function LoginPage() {
       active = false;
     };
   }, [invitationToken, navigate]);
+
+  // --------------------------------------------------
+  // Login submission.
+  // --------------------------------------------------
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>,
@@ -136,41 +233,29 @@ export default function LoginPage() {
         return;
       }
 
-      // 3. Check whether the authenticated user is a Platform Admin.
+      // 3. Check Platform Admin access.
       try {
         const access = await checkPlatformAdminAccess();
 
         if (access.is_platform_admin) {
-          // Platform Admin goes directly to the admin dashboard.
           navigate("/platform-admin/overview", {
             replace: true,
           });
+
           return;
         }
       } catch {
-        // If the access check fails, do not block normal login.
-        // The protected Platform Admin routes still enforce backend permissions.
+        // Do not block normal login if the Platform Admin
+        // access check fails. Backend routes enforce permissions.
       }
 
       // 4. Normal users continue to company selection.
       navigate("/companies", { replace: true });
-
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
-        const data = err.response?.data as
-          | Record<string, unknown>
-          | undefined;
-
-        const message =
-          typeof data?.detail === "string"
-            ? data.detail
-            : typeof data?.message === "string"
-              ? data.message
-              : typeof data?.email === "string"
-                ? data.email
-                : "Unable to sign in. Check your credentials.";
-
-        setError(message);
+        setError(
+          getLoginErrorMessage(err.response?.data),
+        );
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
@@ -180,6 +265,10 @@ export default function LoginPage() {
       setSubmitting(false);
     }
   };
+
+  // --------------------------------------------------
+  // Invitation loading screen.
+  // --------------------------------------------------
 
   if (invitationMode && invitationStatus === "loading") {
     return (
@@ -193,11 +282,18 @@ export default function LoginPage() {
           <div className="spinner" />
 
           <h1>Validating invitation</h1>
-          <p>Please wait while we verify your invitation.</p>
+
+          <p>
+            Please wait while we verify your invitation.
+          </p>
         </section>
       </main>
     );
   }
+
+  // --------------------------------------------------
+  // Invitation error screen.
+  // --------------------------------------------------
 
   if (invitationMode && invitationStatus === "error") {
     return (
@@ -208,18 +304,28 @@ export default function LoginPage() {
             <span>Pulse</span>
           </div>
 
-          <div className="verification-symbol error-symbol">!</div>
+          <div className="verification-symbol error-symbol">
+            !
+          </div>
 
           <h1>Invitation unavailable</h1>
+
           <p>{error}</p>
 
-          <Link to="/login" className="verification-button">
+          <Link
+            to="/login"
+            className="verification-button"
+          >
             Back to sign in
           </Link>
         </section>
       </main>
     );
   }
+
+  // --------------------------------------------------
+  // Main login screen.
+  // --------------------------------------------------
 
   return (
     <main className="auth-page">
@@ -231,15 +337,19 @@ export default function LoginPage() {
 
         <div className="auth-heading">
           <h1>
-            {invitationMode
-              ? "Accept your invitation"
-              : "Welcome back"}
+            {suspensionReason
+              ? "Company access suspended"
+              : invitationMode
+                ? "Accept your invitation"
+                : "Welcome back"}
           </h1>
 
           <p>
-            {invitationMode
-              ? "Sign in to join your invited company."
-              : "Sign in to continue to your workspace."}
+            {suspensionReason
+              ? "Your company membership is currently suspended."
+              : invitationMode
+                ? "Sign in to join your invited company."
+                : "Sign in to continue to your workspace."}
           </p>
         </div>
 
@@ -250,14 +360,23 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form
+          onSubmit={handleSubmit}
+          className="auth-form"
+        >
           {error && (
-            <div className="error-message" role="alert">
+            <div
+              className="error-message"
+              role="alert"
+              aria-live="polite"
+            >
               {error}
             </div>
           )}
 
-          <label htmlFor="email">Email address</label>
+          <label htmlFor="email">
+            Email address
+          </label>
 
           <input
             id="email"
@@ -272,7 +391,9 @@ export default function LoginPage() {
           />
 
           <div className="password-label-row">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">
+              Password
+            </label>
 
             <Link to="/forgot-password">
               Forgot password?
@@ -288,7 +409,10 @@ export default function LoginPage() {
             autoComplete="current-password"
           />
 
-          <button type="submit" disabled={submitting}>
+          <button
+            type="submit"
+            disabled={submitting}
+          >
             {submitting
               ? invitationMode
                 ? "Accepting invitation..."
@@ -302,7 +426,9 @@ export default function LoginPage() {
         {!invitationMode && (
           <p className="auth-footer">
             Don't have an account?{" "}
-            <Link to="/register">Create an account</Link>
+            <Link to="/register">
+              Create an account
+            </Link>
           </p>
         )}
       </section>

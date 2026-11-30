@@ -16,15 +16,19 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 
 import DashboardLayout from "./layouts/DashboardLayout";
 import PlatformAdminLayout from "./layouts/PlatformAdminLayout";
+import OnboardingLayout from "./layouts/OnboardingLayout";
 
 import DashboardPage from "./pages/DashboardPage";
 import CompanySelectPage from "./pages/CompanySelectPage";
 import CompanySetupPage from "./pages/CompanySetupPage";
-import ModuleSelectionPage from "./pages/ModuleSelectionPage";
+import ModuleSelectionPage from "./pages/WorkspaceSetupPage";
 import ModulesPage from "./pages/ModulesPage";
+import ModuleLandingPage from "./pages/ModuleLandingPage";
 import RolesPage from "./pages/RolesPage";
 import UsersPage from "./pages/UsersPage";
-
+import CompanyDetailsPage from "./pages/CompanyDetailsPage";
+import ProfilePage from "./pages/ProfilePage";
+import BillingPage from "./pages/platform-admin/BillingPage";
 // Platform Admin pages
 import OverviewPage from "./pages/platform-admin/OverviewPage";
 import CompaniesPage from "./pages/platform-admin/CompaniesPage";
@@ -40,11 +44,7 @@ export default function App() {
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-
-        <Route
-          path="/forgot-password"
-          element={<ForgotPasswordPage />}
-        />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
 
       {/* Public routes - email links */}
@@ -70,24 +70,26 @@ export default function App() {
 
       {/* All authenticated routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Company selection and onboarding */}
+        {/* Company selection */}
         <Route
           path="/companies"
           element={<CompanySelectPage />}
         />
 
-        <Route
-          path="/company-setup"
-          element={<CompanySetupPage />}
-        />
+        {/* Company onboarding */}
+        <Route element={<OnboardingLayout />}>
+          <Route
+            path="/company-setup"
+            element={<CompanySetupPage />}
+          />
 
-        <Route
-          path="/onboarding/modules"
-          element={<ModuleSelectionPage />}
-        />
+          <Route
+            path="/workspace-setup"
+            element={<ModuleSelectionPage />}
+          />
+        </Route>
 
         {/* Platform Admin workspace */}
-        {/* Independent of company selection and permissions */}
         <Route element={<ProtectedPlatformAdminRoute />}>
           <Route element={<PlatformAdminLayout />}>
             <Route
@@ -119,6 +121,12 @@ export default function App() {
               path="/platform-admin/modules"
               element={<PlatformAdminModulesPage />}
             />
+
+
+            <Route
+              path="/platform-admin/billing"
+              element={<BillingPage />}
+            />
           </Route>
         </Route>
 
@@ -148,7 +156,7 @@ export default function App() {
             />
           </Route>
 
-          {/* Roles and permissions management */}
+          {/* Roles and permissions */}
           <Route
             element={
               <ProtectedPermissionRoute permission="roles.view" />
@@ -160,7 +168,7 @@ export default function App() {
             />
           </Route>
 
-          {/* User and membership management */}
+          {/* User management */}
           <Route
             element={
               <ProtectedPermissionRoute permission="users.view" />
@@ -171,6 +179,24 @@ export default function App() {
               element={<UsersPage />}
             />
           </Route>
+
+          {/* Company details */}
+          <Route
+            path="/company-details"
+            element={<CompanyDetailsPage />}
+          />
+
+          {/* User profile */}
+          <Route
+            path="/profile"
+            element={<ProfilePage />}
+          />
+
+          {/* Dynamic module landing page */}
+          <Route
+            path="/workspace-modules/:moduleKey"
+            element={<ModuleLandingPage />}
+          />
         </Route>
       </Route>
 

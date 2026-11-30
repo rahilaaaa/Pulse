@@ -230,6 +230,34 @@ def send_invitation_email(invitation, raw_token):
     email.attach_alternative(html_message, "text/html")
     email.send(fail_silently=False)
 
+
+def _get_invitation_custom_roles(invitation):
+    """Return validated custom-role assignments for an invitation."""
+    invitation_roles = list(
+        InvitationRole.objects
+        .select_related("role")
+        .filter(invitation=invitation)
+    )
+
+    if not invitation_roles:
+        raise ValidationError(
+            "This invitation has no assigned roles. "
+            "Create a new invitation with valid custom roles."
+        )
+
+    for assignment in invitation_roles:
+        if assignment.role.company_id != invitation.company_id:
+            raise ValidationError(
+                "An invitation contains a role from another company."
+            )
+
+        if assignment.role.is_system:
+            raise ValidationError(
+                "System roles cannot be assigned through invitations."
+            )
+
+    return invitation_roles
+
 @transaction.atomic
 def create_invitation(company, email, role_ids, invited_by):
     """
@@ -283,11 +311,12 @@ def create_invitation(company, email, role_ids, invited_by):
             )
         })
 
-    # Protected Company Admin cannot be assigned through invitations.
-    if any(role.is_protected for role in selected_roles):
+    # Invitations may assign custom roles only, never system roles.
+    if any(role.is_system for role in selected_roles):
         raise ValidationError({
             "role_ids": (
-                "Protected roles cannot be assigned through invitations."
+                "System roles cannot be assigned through invitations. "
+                "Select custom roles instead."
             )
         })
 
@@ -441,6 +470,10 @@ def resend_invitation(invitation_id, company):
             "The invitation cannot be resent."
         )
 
+    # Do not resend invitations whose role assignments were removed,
+    # or whose assignments are no longer valid custom roles.
+    _get_invitation_custom_roles(invitation)
+
     # Count resend attempts within the previous hour.
     window_start = now - RESEND_WINDOW
 
@@ -545,29 +578,9 @@ def accept_invitation(raw_token, user):
                     "Your account must be active and email verified."
                 )
 
-            # Load the roles assigned to this invitation.
-            invitation_roles = list(
-                InvitationRole.objects
-                .select_related("role")
-                .filter(invitation=invitation)
-            )
-
-            if not invitation_roles:
-                raise ValidationError(
-                    "This invitation has no assigned roles."
-                )
-
-            # Validate role ownership and protection again.
-            for assignment in invitation_roles:
-                if assignment.role.company_id != invitation.company_id:
-                    raise ValidationError(
-                        "An invitation contains a role from another company."
-                    )
-
-                if assignment.role.is_protected:
-                    raise ValidationError(
-                        "Protected roles cannot be assigned through invitations."
-                    )
+            # Revalidate role assignments at acceptance time. Invitations
+            # may contain custom roles only, belonging to this company.
+            invitation_roles = _get_invitation_custom_roles(invitation)
 
             selected_role_ids = [
                 assignment.role_id

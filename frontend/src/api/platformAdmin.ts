@@ -10,7 +10,12 @@ import type {
   CompanyListParams,
   CompanyUpdatePayload,
   PaginatedResponse,
+  PlatformAdminModulePricing,
+  ModulePricingUpdatePayload,
 } from "../types/platformAdmin";
+
+
+import type { ModuleLifecycleStatus } from "../types/platformAdmin";
 
 export async function checkPlatformAdminAccess(): Promise<PlatformAdminAccessResponse> {
   const response = await api.get<PlatformAdminAccessResponse>(
@@ -104,6 +109,42 @@ export async function getPlatformAdminModuleCompanies(
       page_size: pageSize,
     },
   });
+
+  return response.data;
+}
+
+
+export async function updatePlatformAdminModuleStatus(
+  moduleKey: string,
+  status: ModuleLifecycleStatus,
+) {
+  const response = await api.patch(
+    `/platform-admin/modules/${encodeURIComponent(moduleKey)}/availability/`,
+    { status },
+  );
+
+  return response.data;
+}
+
+
+export async function getPlatformAdminModulePricing(): Promise<
+  PlatformAdminModulePricing[]
+> {
+  const response = await api.get<PlatformAdminModulePricing[]>(
+    "/platform-admin/billing/pricing/",
+  );
+
+  return response.data;
+}
+
+export async function updatePlatformAdminModulePricing(
+  moduleKey: string,
+  payload: ModulePricingUpdatePayload,
+): Promise<PlatformAdminModulePricing> {
+  const response = await api.put<PlatformAdminModulePricing>(
+    `/platform-admin/billing/pricing/${encodeURIComponent(moduleKey)}/`,
+    payload,
+  );
 
   return response.data;
 }

@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.serializers.login import LoginSerializer
+from django.utils import timezone
 from apps.accounts.services.auth_cookies import set_refresh_cookie
 
 
@@ -24,6 +25,8 @@ class LoginView(APIView):
         serializer.is_valid(raise_exception=True)
 
         user = serializer.validated_data["user"]
+        # user.last_login = timezone.now()
+        # user.save(update_fields=["last_login"])
         refresh = RefreshToken.for_user(user)
 
         response = Response(
@@ -35,6 +38,7 @@ class LoginView(APIView):
                     "first_name": user.first_name,
                     "last_name": user.last_name,
                     "email_verified": bool(user.email_verified_at),
+                    # "last_login": user.last_login,
                 },
                 "access": str(refresh.access_token),
             },
