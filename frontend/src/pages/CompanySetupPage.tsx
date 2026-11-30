@@ -9,6 +9,7 @@ import { useAuth } from "../contexts/AuthContext";
 type CompanyForm = {
   name: string;
   industry: string;
+  company_size:string;
   business_email: string;
   phone: string;
   address_line_1: string;
@@ -18,6 +19,7 @@ type CompanyForm = {
   postal_code: string;
   country: string;
   website: string;
+ 
 };
 
 type CompanyErrors = Partial<Record<keyof CompanyForm, string>>;
@@ -25,6 +27,7 @@ type CompanyErrors = Partial<Record<keyof CompanyForm, string>>;
 const initialForm: CompanyForm = {
   name: "",
   industry: "",
+  company_size: "",
   business_email: "",
   phone: "",
   address_line_1: "",
@@ -34,11 +37,13 @@ const initialForm: CompanyForm = {
   postal_code: "",
   country: "India",
   website: "",
+  
 };
 
 const fieldNames: (keyof CompanyForm)[] = [
   "name",
   "industry",
+  "company_size",
   "business_email",
   "phone",
   "address_line_1",
@@ -48,6 +53,7 @@ const fieldNames: (keyof CompanyForm)[] = [
   "postal_code",
   "country",
   "website",
+  
 ];
 
 function normalizeIndianPhone(value: string): string | null {
@@ -82,6 +88,10 @@ function validateForm(form: CompanyForm): CompanyErrors {
   if (!form.industry.trim()) {
     errors.industry = "Please enter your industry.";
   }
+
+  if (!form.company_size) {
+  errors.company_size = "Please select your company size.";
+}
 
   const email = form.business_email.trim();
 
@@ -244,6 +254,7 @@ export default function CompanySetupPage() {
         ...form,
         name: form.name.trim(),
         industry: form.industry.trim(),
+        company_size:form.company_size,
         business_email: form.business_email.trim().toLowerCase(),
         phone: normalizedPhone,
         address_line_1: form.address_line_1.trim(),
@@ -260,7 +271,7 @@ export default function CompanySetupPage() {
       // Obtain the company-scoped access token.
       await chooseCompany(response.company.id);
 
-      navigate("/onboarding/modules", { replace: true });
+      navigate("/workspace-setup", { replace: true });
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const result = getBackendErrors(err.response?.data);
@@ -351,6 +362,32 @@ export default function CompanySetupPage() {
             <option value="Other">Other</option>
           </select>
 {renderFieldError("industry")}
+
+
+            <label htmlFor="company_size">Company size</label>
+              <select
+                id="company_size"
+                name="company_size"
+                value={form.company_size}
+                onChange={(e) => updateField("company_size", e.target.value)}
+                aria-invalid={Boolean(fieldErrors.company_size)}
+                aria-describedby={
+                  fieldErrors.company_size
+                    ? "company_size-error"
+                    : undefined
+                }
+                disabled={submitting}
+              >
+                <option value="">Select company size</option>
+                <option value="1-10">1–10 employees</option>
+                <option value="11-50">11–50 employees</option>
+                <option value="51-200">51–200 employees</option>
+                <option value="201-500">201–500 employees</option>
+                <option value="501-1000">501–1,000 employees</option>
+                <option value="1001-5000">1,001–5,000 employees</option>
+                <option value="5000+">5,000+ employees</option>
+              </select>
+              {renderFieldError("company_size")}
 
           <label htmlFor="business_email">Business email</label>
           <input

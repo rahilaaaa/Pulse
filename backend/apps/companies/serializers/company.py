@@ -5,12 +5,15 @@ from apps.companies.models import Company
 
 
 class CompanyProfileSerializer(serializers.ModelSerializer):
+    business_email = serializers.EmailField(read_only=True)
+
     class Meta:
         model = Company
         fields = [
             "id",
             "name",
             "industry",
+            "company_size",
             "business_email",
             "phone",
             "address_line_1",
@@ -28,6 +31,7 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
 
         read_only_fields = [
             "id",
+            "business_email",
             "status",
             "onboarding_completed",
             "created_at",
@@ -50,11 +54,10 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             )
         return value
 
-    def validate_business_email(self, value):
-        value = value.strip().lower()
-        if not value:
+    def validate_company_size(self, value):
+        if value not in Company.CompanySize.values:
             raise serializers.ValidationError(
-                "Business email cannot be empty."
+                "Select a valid company size."
             )
         return value
 

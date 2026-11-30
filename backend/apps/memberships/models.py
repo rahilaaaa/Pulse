@@ -59,3 +59,43 @@ class CompanyMembership(models.Model):
 
     def __str__(self):
         return f"{self.user.email} - {self.company.name}"
+
+
+
+class MembershipRole(models.Model):
+    """
+    Connects a company membership to a company-specific role.
+    A membership can have multiple roles.
+    """
+
+    membership = models.ForeignKey(
+        CompanyMembership,
+        on_delete=models.CASCADE,
+        related_name="role_assignments",
+    )
+
+    role = models.ForeignKey(
+        "authorization.CompanyRole",
+        on_delete=models.PROTECT,
+        related_name="membership_assignments",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "membership_roles"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["membership", "role"],
+                name="unique_membership_role",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["role", "membership"],
+                name="membership_role_lookup_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.membership_id} - {self.role.name}"

@@ -16,7 +16,6 @@ def create_verification_token(user):
     Only the SHA-256 hash is stored in the database.
     The raw token is returned for use in the verification email.
     """
-
     raw_token = secrets.token_urlsafe(32)
 
     token_hash = hashlib.sha256(
@@ -24,7 +23,6 @@ def create_verification_token(user):
     ).hexdigest()
 
     with transaction.atomic():
-        # Invalidate previous unused verification tokens.
         EmailVerification.objects.filter(
             user=user,
             used_at__isnull=True,
@@ -39,18 +37,10 @@ def create_verification_token(user):
     return raw_token, verification
 
 
-from django.utils import timezone
-
-from apps.accounts.models import EmailVerification
-from apps.companies.models import Company
-from apps.memberships.models import CompanyMembership
-
-
 def verify_email_token(raw_token):
     """
-    Verify an email token and activate the associated registration.
+    Verify an email token and activate only the associated user.
     """
-
     if not raw_token:
         return False
 
@@ -76,37 +66,13 @@ def verify_email_token(raw_token):
 
         user = verification.user
 
-        # Activate the account and verify the email.
         user.is_active = True
         user.email_verified_at = now
         user.save(
             update_fields=["is_active", "email_verified_at"]
         )
 
-        # Activate the company associated with the owner's membership.
-        owner_memberships = (
-            CompanyMembership.objects
-            .select_for_update()
-            .filter(
-                user=user,
-                role=CompanyMembership.Role.OWNER,
-                status=CompanyMembership.Status.PENDING,
-                company__status=Company.Status.PENDING,
-            )
-        )
-
-        for membership in owner_memberships:
-            membership.status = CompanyMembership.Status.ACTIVE
-            membership.save(update_fields=["status"])
-
-            Company.objects.filter(
-                pk=membership.company_id,
-                status=Company.Status.PENDING,
-            ).update(status=Company.Status.ACTIVE)
-
-        # Mark the verification token as consumed.
         verification.used_at = now
         verification.save(update_fields=["used_at"])
 
     return True
-

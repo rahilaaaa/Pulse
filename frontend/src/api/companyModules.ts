@@ -34,6 +34,28 @@ export const installCompanyModule = async (
   return response.data;
 };
 
+export const enableCompanyModule = async (
+  moduleKey: ModuleKey,
+): Promise<CompanyModule> => {
+  const response = await api.post<CompanyModule>(
+    "/company-modules/enable/",
+    { module_key: moduleKey },
+  );
+
+  return response.data;
+};
+
+export const disableCompanyModule = async (
+  moduleKey: ModuleKey,
+): Promise<CompanyModule> => {
+  const response = await api.post<CompanyModule>(
+    "/company-modules/disable/",
+    { module_key: moduleKey },
+  );
+
+  return response.data;
+};
+
 export const uninstallCompanyModule = async (
   moduleKey: ModuleKey,
 ): Promise<CompanyModule> => {

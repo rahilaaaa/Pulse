@@ -11,6 +11,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BASE_DIR.parent / ".env"
 load_dotenv(ENV_FILE)
 
+
+
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
 # Email Configuration
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
@@ -96,6 +101,9 @@ CORE_INSTALLED_APPS = [
     "apps.invitations.apps.InvitationsConfig",
     "apps.company_modules.apps.CompanyModulesConfig",
     "apps.plugin_manager.apps.PluginManagerConfig",
+    "apps.authorization.apps.AuthorizationConfig",
+    "apps.platform_admin.apps.PlatformAdminConfig",
+    "apps.billing.apps.BillingConfig",
 ]
 
 

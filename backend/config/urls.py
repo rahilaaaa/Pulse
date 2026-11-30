@@ -12,8 +12,10 @@ urlpatterns = [
     path("api/memberships/", include("apps.memberships.urls")),
     path("api/companies/", include("apps.companies.urls")),
     path("api/invitations/", include("apps.invitations.urls")),
-    path("api/company-modules/",include("apps.company_modules.urls"),
-),
+    path("api/company-modules/",include("apps.company_modules.urls")),
+    path("api/authorization/",include("apps.authorization.urls")),
+    path("api/platform-admin/",include("apps.platform_admin.urls")),
+    path("api/billing/", include("apps.billing.urls")),
 ]
 
 

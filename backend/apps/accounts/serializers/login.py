@@ -1,12 +1,15 @@
 
 from django.contrib.auth import authenticate, get_user_model
+
 from rest_framework import serializers
+
 
 User = get_user_model()
 
 
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
+
     password = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
@@ -37,5 +40,10 @@ class LoginSerializer(serializers.Serializer):
                 "This account is inactive."
             )
 
+        # Do not block login based on company membership status.
+        # Company access is checked separately when selecting
+        # or accessing a company workspace.
+
         attrs["user"] = user
+
         return attrs

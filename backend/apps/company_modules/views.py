@@ -21,6 +21,8 @@ from .serializers import (
     CompanyModuleSerializer,
     InstallCompanyModuleSerializer,
     UninstallCompanyModuleSerializer,
+    EnableCompanyModuleSerializer,
+    DisableCompanyModuleSerializer,
 )
 from .services import (
     ModuleNotAvailableError,
@@ -28,19 +30,21 @@ from .services import (
     get_company_modules,
     install_company_module,
     uninstall_company_module,
+    enable_company_module,
+    disable_company_module,
 )
 
 
 class AvailableModulesView(APIView):
-    """
-    List all plugins available in the Pulse installation.
-    Company membership is not required to view the catalog.
-    """
+    """Return the module catalog with company-specific states."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [
+        IsAuthenticated,
+        HasActiveCompany,
+    ]
 
     def get(self, request):
-        modules = get_available_modules()
+        modules = get_available_modules(request.company)
 
         serializer = AvailableModuleSerializer(
             modules,
@@ -51,9 +55,7 @@ class AvailableModulesView(APIView):
 
 
 class CompanyModulesView(APIView):
-    """
-    List modules installed for the authenticated user's active company.
-    """
+    """List all installed modules, including disabled modules."""
 
     permission_classes = [
         IsAuthenticated,
@@ -72,10 +74,7 @@ class CompanyModulesView(APIView):
 
 
 class InstallCompanyModuleView(APIView):
-    """
-    Install a plugin for the authenticated user's active company.
-    Only company owners and admins can perform this operation.
-    """
+    """Install a module for the active company."""
 
     permission_classes = [
         IsAuthenticated,
@@ -88,13 +87,11 @@ class InstallCompanyModuleView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        module_key = serializer.validated_data["module_key"]
-
         try:
             module = install_company_module(
                 company=request.company,
                 user=request.user,
-                module_key=module_key,
+                module_key=serializer.validated_data["module_key"],
             )
 
         except ModuleNotAvailableError as exc:
@@ -115,10 +112,7 @@ class InstallCompanyModuleView(APIView):
 
 
 class UninstallCompanyModuleView(APIView):
-    """
-    Uninstall a plugin for the authenticated user's active company.
-    Existing plugin data is preserved.
-    """
+    """Uninstall a module without deleting its data."""
 
     permission_classes = [
         IsAuthenticated,
@@ -131,17 +125,85 @@ class UninstallCompanyModuleView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        module_key = serializer.validated_data["module_key"]
-
         try:
             module = uninstall_company_module(
                 company=request.company,
                 user=request.user,
-                module_key=module_key,
+                module_key=serializer.validated_data["module_key"],
+            )
+
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
+
+        response_serializer = CompanyModuleSerializer(module)
+
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class EnableCompanyModuleView(APIView):
+    """Enable an already-installed module."""
+
+    permission_classes = [
+        IsAuthenticated,
+        HasActiveCompany,
+    ]
+
+    def post(self, request):
+        serializer = EnableCompanyModuleSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            module = enable_company_module(
+                company=request.company,
+                user=request.user,
+                module_key=serializer.validated_data["module_key"],
             )
 
         except ModuleNotAvailableError as exc:
             raise NotFound(str(exc))
+
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
+
+        response_serializer = CompanyModuleSerializer(module)
+
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class DisableCompanyModuleView(APIView):
+    """Disable an installed module without uninstalling it."""
+
+    permission_classes = [
+        IsAuthenticated,
+        HasActiveCompany,
+    ]
+
+    def post(self, request):
+        serializer = DisableCompanyModuleSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            module = disable_company_module(
+                company=request.company,
+                user=request.user,
+                module_key=serializer.validated_data["module_key"],
+            )
 
         except DjangoPermissionDenied as exc:
             raise PermissionDenied(str(exc))

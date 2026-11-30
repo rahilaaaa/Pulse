@@ -1,9 +1,10 @@
-import type { ActiveCompany } from "./auth";
-import type { CompanyModule, ModuleKey } from "./companyModules";
+
+import type {  ModuleKey } from "./companyModules";
 
 export interface CompanySetupRequest {
   name: string;
   industry: string;
+  company_size:string;
   business_email: string;
   phone: string;
   address_line_1: string;
@@ -13,6 +14,7 @@ export interface CompanySetupRequest {
   postal_code: string;
   country: string;
   website?: string;
+  
 }
 
 export interface OnboardingStatusResponse {
@@ -46,5 +48,5 @@ export interface CompleteOnboardingResponse {
     id: number;
     name: string;
   };
-  installed_modules: ModuleKey[];
+  
 }

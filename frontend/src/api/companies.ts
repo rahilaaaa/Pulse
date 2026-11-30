@@ -18,13 +18,22 @@ export const getOnboardingStatus = async () => {
   return response.data;
 };
 
-export const completeOnboarding = async (
-  data: CompleteOnboardingRequest,
-) => {
+export const completeOnboarding = async () => {
   const response = await api.post<CompleteOnboardingResponse>(
     "/companies/onboarding/complete/",
-    data,
   );
 
+  return response.data;
+};
+
+export const getCompanyProfile = async () => {
+  const response = await api.get("/companies/profile/");
+  return response.data;
+};
+
+export const updateCompanyProfile = async (
+  data: Record<string, string>,
+) => {
+  const response = await api.patch("/companies/profile/", data);
   return response.data;
 };

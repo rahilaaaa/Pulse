@@ -1,9 +1,24 @@
 
-import { Navigate, Outlet } from "react-router-dom";
+import {
+  Navigate,
+  Outlet,
+  useSearchParams,
+} from "react-router-dom";
+
 import { useAuth } from "../contexts/AuthContext";
 
 export default function GuestRoute() {
   const { isAuthenticated, loading } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  const isInvitationFlow = Boolean(
+    searchParams.get("invitation_token"),
+  );
+
+  // Suspended users must be allowed to see the login page
+  // and understand why their company access is restricted.
+  const isMembershipSuspensionFlow =
+    searchParams.get("reason") === "membership_suspended";
 
   if (loading) {
     return (
@@ -14,7 +29,13 @@ export default function GuestRoute() {
     );
   }
 
-  if (isAuthenticated) {
+  // Allow invitation and membership-suspension flows
+  // even when the user is already authenticated.
+  if (
+    isAuthenticated &&
+    !isInvitationFlow &&
+    !isMembershipSuspensionFlow
+  ) {
     return <Navigate to="/companies" replace />;
   }
 

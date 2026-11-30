@@ -1,6 +1,7 @@
 from pulse_plugin_sdk.contracts import (
     PLUGIN_API_VERSION,
     PluginManifest,
+    PluginPermission,
     PluginRegistryProtocol,
     PulsePlugin,
 )
@@ -8,6 +9,7 @@ from pulse_plugin_sdk.contracts import (
 __all__ = [
     "PLUGIN_API_VERSION",
     "PluginManifest",
+    "PluginPermission",
     "PluginRegistryProtocol",
     "PulsePlugin",
 ]

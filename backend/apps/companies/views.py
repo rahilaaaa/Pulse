@@ -1,18 +1,37 @@
+
 from django.contrib.auth import get_user_model
+from django.core.exceptions import (
+    PermissionDenied as DjangoPermissionDenied,
+    ValidationError as DjangoValidationError,
+)
 from django.db import transaction
+from django.utils import timezone
+
+from rest_framework import status
+from rest_framework.exceptions import (
+    PermissionDenied as DRFPermissionDenied,
+    ValidationError as DRFValidationError,
+)
 from rest_framework.generics import RetrieveUpdateAPIView
 from rest_framework.permissions import IsAuthenticated
-from apps.memberships.models import CompanyMembership
-from rest_framework.views import APIView
 from rest_framework.response import Response
-from apps.companies.serializers.onboarding import (CompanyOnboardingSetupSerializer,)
-from apps.companies.permissions import CanManageCompany
-from apps.companies.serializers.company import CompanyProfileSerializer
-from apps.memberships.permissions.company_access import HasActiveCompany
-from rest_framework import status
-from django.utils import timezone
-from apps.companies.models import Company
+from rest_framework.views import APIView
 
+from apps.authorization.provisioning import (
+    provision_company_system_roles,
+)
+from apps.companies.models import Company
+from apps.companies.permissions import CanManageCompany
+from apps.companies.serializers.company import (
+    CompanyProfileSerializer,
+)
+from apps.companies.serializers.onboarding import (
+    CompanyOnboardingSetupSerializer,
+)
+from apps.companies.services import complete_company_onboarding
+
+from apps.memberships.models import CompanyMembership
+from apps.memberships.permissions.company_access import HasActiveCompany
 
 
 class CompanyProfileView(RetrieveUpdateAPIView):
@@ -34,30 +53,45 @@ class CompanyProfileView(RetrieveUpdateAPIView):
         return self.request.company
 
 
-
-
 class CompanyOnboardingSetupView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if not request.user.is_active or not request.user.email_verified_at:
+        if (
+            not request.user.is_active
+            or not request.user.email_verified_at
+        ):
             return Response(
-                {"detail": "Please verify your email before setting up a company."},
+                {
+                    "detail": (
+                        "Please verify your email before setting up a company."
+                    )
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        serializer = CompanyOnboardingSetupSerializer(data=request.data)
+        serializer = CompanyOnboardingSetupSerializer(
+            data=request.data
+        )
         serializer.is_valid(raise_exception=True)
 
         User = get_user_model()
 
         with transaction.atomic():
-            # Lock the user row to prevent concurrent initial company creation.
-            user = User.objects.select_for_update().get(pk=request.user.pk)
+            # Prevent concurrent initial company creation for this user.
+            user = (
+                User.objects
+                .select_for_update()
+                .get(pk=request.user.pk)
+            )
 
             if CompanyMembership.objects.filter(user=user).exists():
                 return Response(
-                    {"detail": "You already have a company membership."},
+                    {
+                        "detail": (
+                            "You already have a company membership."
+                        )
+                    },
                     status=status.HTTP_409_CONFLICT,
                 )
 
@@ -75,6 +109,10 @@ class CompanyOnboardingSetupView(APIView):
                 joined_at=timezone.now(),
             )
 
+            # Provision Company Admin and other system roles.
+            # This remains inside the company creation transaction.
+            provision_company_system_roles(company=company)
+
         return Response(
             {
                 "message": "Company created successfully.",
@@ -88,62 +126,54 @@ class CompanyOnboardingSetupView(APIView):
             status=status.HTTP_201_CREATED,
         )
 
+
 class CompanyOnboardingStatusView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [
+        IsAuthenticated,
+        HasActiveCompany,
+    ]
 
     def get(self, request):
-        user = request.user
+        company = request.company
+        membership = request.company_membership
 
-        if not user.is_active or not user.email_verified_at:
+        if (
+            not request.user.is_active
+            or not request.user.email_verified_at
+        ):
             return Response(
                 {
                     "step": "email_verification_required",
                     "onboarding_required": True,
-                },
-                status=status.HTTP_200_OK,
+                }
             )
 
-        memberships = CompanyMembership.objects.filter(
-            user=user,
-        ).select_related("company")
-
-        active_memberships = memberships.filter(
-            status=CompanyMembership.Status.ACTIVE,
-            company__status=Company.Status.ACTIVE,
-        )
-
-        if not active_memberships.exists():
-            # Don't treat a user with an existing but suspended/removed
-            # membership as a brand-new user.
-            if memberships.exists():
-                return Response({
-                    "step": "access_unavailable",
-                    "onboarding_required": False,
-                })
-
-            return Response({
-                "step": "company_setup",
-                "onboarding_required": True,
-            })
-
-        if active_memberships.count() > 1:
-            return Response({
-                "step": "company_selection",
-                "onboarding_required": False,
-            })
-
-        membership = active_memberships.first()
-        company = membership.company
-
         if not company.onboarding_completed:
-            if membership.role == CompanyMembership.Role.OWNER:
-                step = "module_selection"
-            else:
-                step = "company_onboarding_incomplete"
+            step = (
+                "workspace_setup"
+                if membership.role == CompanyMembership.Role.OWNER
+                else "company_onboarding_incomplete"
+            )
 
-            return Response({
-                "step": step,
-                "onboarding_required": True,
+            return Response(
+                {
+                    "step": step,
+                    "onboarding_required": True,
+                    "company": {
+                        "id": company.id,
+                        "name": company.name,
+                    },
+                    "membership": {
+                        "id": membership.id,
+                        "role": membership.role,
+                    },
+                }
+            )
+
+        return Response(
+            {
+                "step": "dashboard",
+                "onboarding_required": False,
                 "company": {
                     "id": company.id,
                     "name": company.name,
@@ -152,17 +182,39 @@ class CompanyOnboardingStatusView(APIView):
                     "id": membership.id,
                     "role": membership.role,
                 },
-            })
+            }
+        )
 
-        return Response({
-            "step": "dashboard",
-            "onboarding_required": False,
-            "company": {
-                "id": company.id,
-                "name": company.name,
+
+class CompanyOnboardingCompleteView(APIView):
+    permission_classes = [
+        IsAuthenticated,
+        HasActiveCompany,
+    ]
+
+    def post(self, request):
+        try:
+            company = complete_company_onboarding(
+                company=request.company,
+                user=request.user,
+            )
+
+        except DjangoPermissionDenied as exc:
+            raise DRFPermissionDenied(str(exc))
+
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+
+        return Response(
+            {
+                "message": (
+                    "Company onboarding completed successfully."
+                ),
+                "onboarding_completed": company.onboarding_completed,
+                "company": {
+                    "id": company.id,
+                    "name": company.name,
+                },
             },
-            "membership": {
-                "id": membership.id,
-                "role": membership.role,
-            },
-        })
+            status=status.HTTP_200_OK,
+        )

@@ -10,6 +10,13 @@ from apps.memberships.selection_serializers import (
 )
 from apps.memberships.services import create_company_access_token
 
+
+SUSPENDED_MEMBERSHIP_MESSAGE = (
+    "Your membership in this company has been suspended. "
+    "Please contact your company administrator."
+)
+
+
 class ActiveCompanyView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -25,15 +32,32 @@ class ActiveCompanyView(APIView):
             .filter(
                 user=request.user,
                 company_id=company_id,
-                status=CompanyMembership.Status.ACTIVE,
-                company__status="active",
             )
             .first()
         )
 
-        if membership is None:
+        if (
+            membership is not None
+            and membership.status == CompanyMembership.Status.SUSPENDED
+        ):
             return Response(
-                {"message": "You do not have access to this company."},
+                {
+                    "code": "membership_suspended",
+                    "detail": SUSPENDED_MEMBERSHIP_MESSAGE,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (
+            membership is None
+            or membership.status != CompanyMembership.Status.ACTIVE
+            or membership.company.status != "active"
+        ):
+            return Response(
+                {
+                    "code": "company_access_denied",
+                    "detail": "You do not have access to this company.",
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
 

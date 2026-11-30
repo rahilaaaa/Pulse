@@ -13,6 +13,10 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
         source="company.industry",
         read_only=True,
     )
+    company_status = serializers.CharField(
+        source="company.status",
+        read_only=True,
+    )
 
     class Meta:
         model = CompanyMembership
@@ -21,7 +25,9 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
             "company",
             "company_name",
             "company_industry",
+            "company_status",
             "role",
             "status",
             "joined_at",
         ]
+    

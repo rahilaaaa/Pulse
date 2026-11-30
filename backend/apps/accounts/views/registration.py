@@ -5,31 +5,30 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.serializers.registration import (
-    CompanyRegistrationSerializer,
+    UserRegistrationSerializer,
 )
-from apps.accounts.services.registration import register_company
+from apps.accounts.services.registration import register_user
 
 
-class CompanyRegistrationView(APIView):
+class UserRegistrationView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = CompanyRegistrationSerializer(data=request.data)
+        serializer = UserRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        result = register_company(serializer.validated_data)
+        result = register_user(serializer.validated_data)
+        user = result["user"]
 
-        # Email delivery will be connected in the next step.
         return Response(
             {
                 "message": (
-                    "Registration received. "
-                    "Please verify your email to activate your account."
+                    "Registration successful. "
+                    "Please verify your email address."
                 ),
                 "data": {
-                    "company_id": result["company"].id,
-                    "user_id": result["user"].id,
-                    "email": result["user"].email,
+                    "user_id": user.id,
+                    "email": user.email,
                 },
             },
             status=status.HTTP_201_CREATED,
