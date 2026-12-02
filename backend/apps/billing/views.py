@@ -21,6 +21,7 @@ from apps.billing.models import (
 )
 from apps.billing.serializers import (
     CreatePaymentOrderSerializer,
+    CreateRenewalSerializer,
     CreateSubscriptionSerializer,
     UpdateModuleSubscriptionPriceSerializer,
     VerifyPaymentSerializer,
@@ -28,9 +29,11 @@ from apps.billing.serializers import (
 from apps.billing.services.payments import (
     PaymentError,
     create_payment_order,
+    create_renewal_payment_order,
     verify_payment,
 )
 from apps.billing.services.pricing import (
+    get_platform_admin_billing_overview,
     get_module_subscription_pricing,
     update_module_subscription_pricing,
 )
@@ -148,8 +151,8 @@ class PlatformAdminModulePricingUpdateView(APIView):
                 requires_subscription=serializer.validated_data[
                     "requires_subscription"
                 ],
-                monthly_price=serializer.validated_data["monthly_price"],
-                yearly_price=serializer.validated_data["yearly_price"],
+                monthly_price=serializer.validated_data.get("monthly_price"),
+                yearly_price=serializer.validated_data.get("yearly_price"),
                 user=request.user,
             )
         except ModuleCatalog.DoesNotExist:
@@ -170,6 +173,13 @@ class PlatformAdminModulePricingUpdateView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class PlatformAdminBillingOverviewView(APIView):
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        return Response(get_platform_admin_billing_overview())
 
 
 # --------------------------------------------------
@@ -197,6 +207,23 @@ class CompanySubscriptionListCreateView(APIView):
                 "expires_at": subscription.expires_at,
                 "cancelled_at": subscription.cancelled_at,
                 "created_at": subscription.created_at,
+                "payment_status": (
+                    subscription.payments.order_by("-created_at").first().status
+                    if subscription.payments.all()
+                    else "not_applicable"
+                ),
+                "payments": [
+                    {
+                        "reference": str(payment.reference),
+                        "kind": payment.kind,
+                        "amount": payment.amount,
+                        "currency": payment.currency,
+                        "status": payment.status,
+                        "paid_at": payment.paid_at,
+                        "created_at": payment.created_at,
+                    }
+                    for payment in subscription.payments.all()
+                ],
             }
             for subscription in subscriptions
         ]
@@ -287,6 +314,35 @@ class CreatePaymentOrderView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class RenewSubscriptionView(APIView):
+    permission_classes = [IsAuthenticated, HasActiveCompany]
+
+    def post(self, request, subscription_id):
+        _require_billing_admin(request)
+        serializer = CreateRenewalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        subscription = get_object_or_404(
+            CompanyModuleSubscription,
+            pk=subscription_id,
+            company=request.company,
+        )
+        try:
+            payment = create_renewal_payment_order(
+                subscription.id,
+                serializer.validated_data.get("billing_cycle"),
+            )
+        except PaymentError as exc:
+            raise ValidationError({"detail": str(exc)})
+        gateway = RazorpayGateway()
+        return Response({
+            "payment_reference": str(payment.reference),
+            "razorpay_order_id": payment.gateway_order_id,
+            "amount": gateway.to_paise(payment.amount),
+            "currency": payment.currency,
+            "key_id": gateway.key_id,
+        }, status=status.HTTP_201_CREATED)
 
 
 # --------------------------------------------------

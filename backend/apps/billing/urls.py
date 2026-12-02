@@ -4,10 +4,12 @@ from django.urls import path
 from apps.billing.views import (
     PlatformAdminModulePricingListView,
     PlatformAdminModulePricingUpdateView,
+    PlatformAdminBillingOverviewView,
     CompanySubscriptionListCreateView,
     CreatePaymentOrderView,
     VerifyPaymentView,
     CancelSubscriptionView,
+    RenewSubscriptionView,
     RazorpayWebhookView,
 )
 
@@ -25,6 +27,11 @@ urlpatterns = [
         PlatformAdminModulePricingUpdateView.as_view(),
         name="module-pricing-update",
     ),
+    path(
+        "overview/",
+        PlatformAdminBillingOverviewView.as_view(),
+        name="platform-admin-billing-overview",
+    ),
 
     # Company: Subscriptions
     path(
@@ -36,6 +43,11 @@ urlpatterns = [
         "subscriptions/<int:subscription_id>/cancel/",
         CancelSubscriptionView.as_view(),
         name="cancel-subscription",
+    ),
+    path(
+        "subscriptions/<int:subscription_id>/renew/",
+        RenewSubscriptionView.as_view(),
+        name="renew-subscription",
     ),
 
     # Company: Payments

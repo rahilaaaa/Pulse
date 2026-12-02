@@ -1,6 +1,7 @@
 from django.utils import timezone
 
 from apps.billing.models import CompanyModuleSubscription
+from apps.company_modules.models import CompanyModule
 
 
 class SubscriptionRequiredError(Exception):
@@ -34,8 +35,45 @@ def has_active_subscription(company, module):
     ).exists()
 
 
-def ensure_module_entitlement(company, module):
-    """Allow free modules or require a valid subscription for paid modules."""
+def ensure_module_entitlement(company, module, installation=None, subscription=None):
+    """Enforce the installation's entitlement, not today's global price mode."""
+
+    if subscription is not None:
+        now = timezone.now()
+        if (
+            subscription.company_id != company.id
+            or subscription.module_id != module.id
+            or subscription.status != CompanyModuleSubscription.Status.ACTIVE
+            or not subscription.starts_at
+            or not subscription.expires_at
+            or subscription.starts_at > now
+            or subscription.expires_at <= now
+        ):
+            raise SubscriptionRequiredError(
+                f"An active subscription is required to use {module.name}."
+            )
+        return
+
+    if installation is not None:
+        if installation.entitlement_type == CompanyModule.EntitlementType.FREE:
+            return
+        now = timezone.now()
+        if not installation.entitlement_subscription_id:
+            raise SubscriptionRequiredError(
+                f"An active subscription is required to use {module.name}."
+            )
+        if not CompanyModuleSubscription.objects.filter(
+            id=installation.entitlement_subscription_id,
+            company=company,
+            module=module,
+            status=CompanyModuleSubscription.Status.ACTIVE,
+            starts_at__lte=now,
+            expires_at__gt=now,
+        ).exists():
+            raise SubscriptionRequiredError(
+                f"An active subscription is required to use {module.name}."
+            )
+        return
 
     if not module_requires_subscription(module):
         return

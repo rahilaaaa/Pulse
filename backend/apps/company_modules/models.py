@@ -9,6 +9,10 @@ class CompanyModule(models.Model):
         INSTALLED = "installed", "Installed"
         UNINSTALLED = "uninstalled", "Uninstalled"
 
+    class EntitlementType(models.TextChoices):
+        FREE = "free", "Free"
+        PAID = "paid", "Paid"
+
     company = models.ForeignKey(
         "companies.Company",
         on_delete=models.CASCADE,
@@ -26,6 +30,21 @@ class CompanyModule(models.Model):
 
     # Company-level activation state.
     is_enabled = models.BooleanField(default=False, db_index=True)
+
+    # Snapshot of the entitlement granted when this installation was created.
+    # This intentionally has no database FK to billing to keep app migrations
+    # acyclic while preserving grandfathered free and paid installations.
+    entitlement_type = models.CharField(
+        max_length=10,
+        choices=EntitlementType.choices,
+        default=EntitlementType.FREE,
+        db_index=True,
+    )
+    entitlement_subscription_id = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+    )
+    entitlement_expires_at = models.DateTimeField(null=True, blank=True)
 
     installed_at = models.DateTimeField(default=timezone.now)
 

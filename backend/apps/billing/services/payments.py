@@ -13,6 +13,7 @@ from apps.billing.models import (
 from apps.billing.services.subscriptions import (
     SubscriptionError,
     activate_subscription,
+    renew_subscription,
 )
 from django.core.exceptions import (
     PermissionDenied as DjangoPermissionDenied,
@@ -20,6 +21,7 @@ from django.core.exceptions import (
 )
 
 from apps.company_modules.services import install_company_module
+from apps.billing.services.notifications import record_subscription_notification
 
 
 logger = logging.getLogger(__name__)
@@ -49,7 +51,7 @@ class PaymentError(Exception):
 
 
 @transaction.atomic
-def create_payment_order(subscription_id):
+def create_payment_order(subscription_id, payment_kind=None):
     """
     Create a Razorpay order for a pending subscription.
 
@@ -62,10 +64,21 @@ def create_payment_order(subscription_id):
         .get(pk=subscription_id)
     )
 
-    if subscription.status != CompanyModuleSubscription.Status.PENDING:
-        raise PaymentError(
-            "Only pending subscriptions can receive payments."
-        )
+    if payment_kind is None:
+        payment_kind = SubscriptionPayment.Kind.INITIAL
+        if subscription.status in {
+            CompanyModuleSubscription.Status.ACTIVE,
+            CompanyModuleSubscription.Status.EXPIRED,
+        }:
+            payment_kind = SubscriptionPayment.Kind.RENEWAL
+
+    if payment_kind == SubscriptionPayment.Kind.INITIAL and subscription.status != CompanyModuleSubscription.Status.PENDING:
+        raise PaymentError("Only pending subscriptions can receive initial payments.")
+    if payment_kind == SubscriptionPayment.Kind.RENEWAL and subscription.status not in {
+        CompanyModuleSubscription.Status.ACTIVE,
+        CompanyModuleSubscription.Status.EXPIRED,
+    }:
+        raise PaymentError("Only active or expired subscriptions can be renewed.")
 
     if subscription.currency != "INR":
         raise PaymentError("Only INR payments are supported.")
@@ -89,6 +102,7 @@ def create_payment_order(subscription_id):
         .select_for_update()
         .filter(
             subscription=subscription,
+            kind=payment_kind,
             status=SubscriptionPayment.Status.PENDING,
             gateway="razorpay",
             gateway_order_id__isnull=False,
@@ -129,6 +143,7 @@ def create_payment_order(subscription_id):
         .select_for_update()
         .filter(
             subscription=subscription,
+            kind=payment_kind,
             status=SubscriptionPayment.Status.PENDING,
             gateway="razorpay",
             gateway_order_id__isnull=True,
@@ -139,6 +154,7 @@ def create_payment_order(subscription_id):
     if payment is None:
         payment = SubscriptionPayment.objects.create(
             subscription=subscription,
+            kind=payment_kind,
             amount=subscription.price_amount,
             currency=subscription.currency,
             status=SubscriptionPayment.Status.PENDING,
@@ -185,6 +201,19 @@ def create_payment_order(subscription_id):
 
 
 @transaction.atomic
+def create_renewal_payment_order(subscription_id, billing_cycle=None):
+    subscription = (
+        CompanyModuleSubscription.objects
+        .select_for_update()
+        .select_related("module")
+        .get(pk=subscription_id)
+    )
+    if billing_cycle and billing_cycle != subscription.billing_cycle:
+        raise PaymentError("Renewal billing cycle must match the subscription.")
+    return create_payment_order(subscription.id, SubscriptionPayment.Kind.RENEWAL)
+
+
+@transaction.atomic
 def verify_payment(
     payment_reference,
     order_id,
@@ -217,7 +246,10 @@ def verify_payment(
             "This payment was already completed with different details."
         )
 
-    if payment.status != SubscriptionPayment.Status.PENDING:
+    if payment.status not in {
+        SubscriptionPayment.Status.PENDING,
+        SubscriptionPayment.Status.FAILED,
+    }:
         raise PaymentError("This payment is not pending.")
 
     if payment.gateway != "razorpay":
@@ -254,12 +286,16 @@ def verify_payment(
     )
 
     try:
-        subscription = activate_subscription(payment.subscription)
+        if payment.kind == SubscriptionPayment.Kind.RENEWAL:
+            subscription = renew_subscription(payment.subscription)
+        else:
+            subscription = activate_subscription(payment.subscription)
 
         install_company_module(
             company=subscription.company,
             user=user,
             module_key=subscription.module.key,
+            subscription=subscription,
         )
 
     except (
@@ -271,5 +307,12 @@ def verify_payment(
             "Payment was verified, but subscription activation or "
             "module installation failed. Please contact support."
         ) from exc
+
+    record_subscription_notification(
+        subscription,
+        "renewal_success" if payment.kind == SubscriptionPayment.Kind.RENEWAL else "payment_success",
+        f"{payment.kind}_success:{payment.reference}",
+        {"payment_reference": str(payment.reference)},
+    )
 
     return subscription

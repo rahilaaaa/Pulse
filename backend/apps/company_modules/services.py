@@ -112,11 +112,12 @@ def get_available_modules(company):
 
         can_disable = is_installed and is_enabled
 
-        can_access = (
-            is_installed
-            and is_enabled
-            and module.is_registered
-        )
+        can_access = is_installed and is_enabled and module.is_registered
+        if can_access:
+            try:
+                ensure_module_entitlement(company, module, company_module)
+            except SubscriptionRequiredError:
+                can_access = False
 
         if is_installed:
             installation_status = "installed"
@@ -189,7 +190,7 @@ def is_module_enabled(company, module_key):
 
 
 @transaction.atomic
-def install_company_module(company, user, module_key):
+def install_company_module(company, user, module_key, subscription=None):
     """
     Install or reinstall a globally available plugin.
 
@@ -229,11 +230,6 @@ def install_company_module(company, user, module_key):
             "Please contact your platform administrator."
         )
 
-    try:
-        ensure_module_entitlement(company, catalog)
-    except SubscriptionRequiredError as exc:
-        raise ValidationError(str(exc))
-
     now = timezone.now()
 
     module, created = CompanyModule.objects.select_for_update().get_or_create(
@@ -247,6 +243,31 @@ def install_company_module(company, user, module_key):
             "uninstalled_at": None,
         },
     )
+
+    try:
+        ensure_module_entitlement(
+            company,
+            catalog,
+            installation=None if created else module,
+            subscription=subscription,
+        )
+    except SubscriptionRequiredError as exc:
+        raise ValidationError(str(exc))
+
+    if subscription is not None:
+        module.entitlement_type = CompanyModule.EntitlementType.PAID
+        module.entitlement_subscription_id = subscription.id
+        module.entitlement_expires_at = subscription.expires_at
+        module.save(update_fields=[
+            "entitlement_type",
+            "entitlement_subscription_id",
+            "entitlement_expires_at",
+            "updated_at",
+        ])
+    elif created:
+        if not catalog.requires_subscription:
+            module.entitlement_type = CompanyModule.EntitlementType.FREE
+            module.save(update_fields=["entitlement_type", "updated_at"])
 
     if not created:
         module.status = CompanyModule.Status.INSTALLED
@@ -349,7 +370,7 @@ def enable_company_module(company, user, module_key):
         )
 
     try:    
-        ensure_module_entitlement(company, catalog)
+        ensure_module_entitlement(company, catalog, module)
     except SubscriptionRequiredError as exc:
         raise ValidationError(str(exc))
 

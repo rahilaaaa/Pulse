@@ -65,13 +65,30 @@ class UpdateModuleSubscriptionPriceSerializer(serializers.Serializer):
         max_digits=12,
         decimal_places=2,
         min_value=0,
+        required=False,
+        allow_null=True,
     )
 
     yearly_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=0,
+        required=False,
+        allow_null=True,
     )
+
+    def validate(self, attrs):
+        if attrs["requires_subscription"]:
+            if attrs.get("monthly_price") is None:
+                raise serializers.ValidationError({
+                    "monthly_price": "Monthly price is required for paid modules."
+                })
+            if attrs.get("yearly_price") is None:
+                raise serializers.ValidationError({
+                    "yearly_price": "Yearly price is required for paid modules."
+                })
+
+        return attrs
 
 
 # --------------------------------------------------
@@ -92,6 +109,13 @@ class CreateSubscriptionSerializer(serializers.Serializer):
 
 class CreatePaymentOrderSerializer(serializers.Serializer):
     subscription_id = serializers.IntegerField(min_value=1)
+
+
+class CreateRenewalSerializer(serializers.Serializer):
+    billing_cycle = serializers.ChoiceField(
+        choices=CompanyModuleSubscription.BillingCycle.choices,
+        required=False,
+    )
 
 
 # --------------------------------------------------

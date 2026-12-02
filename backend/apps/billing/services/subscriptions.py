@@ -1,5 +1,5 @@
 
-from datetime import timedelta
+from calendar import monthrange
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -10,10 +10,28 @@ from apps.billing.models import (
     ModuleSubscriptionPrice,
 )
 from apps.plugin_manager.models import ModuleCatalog
+from apps.billing.services.notifications import record_subscription_notification
 
 
 class SubscriptionError(Exception):
     """Raised when a subscription operation is invalid."""
+
+
+def add_billing_period(value, billing_cycle):
+    """Add one calendar month or year, retaining a valid calendar date."""
+    if billing_cycle == CompanyModuleSubscription.BillingCycle.MONTHLY:
+        month_index = value.month - 1 + 1
+        year = value.year + month_index // 12
+        month = month_index % 12 + 1
+        day = min(value.day, monthrange(year, month)[1])
+        return value.replace(year=year, month=month, day=day)
+
+    if billing_cycle == CompanyModuleSubscription.BillingCycle.YEARLY:
+        year = value.year + 1
+        day = min(value.day, monthrange(year, value.month)[1])
+        return value.replace(year=year, day=day)
+
+    raise SubscriptionError("Invalid billing cycle.")
 
 
 def _get_subscription_price(module, billing_cycle):
@@ -138,14 +156,7 @@ def activate_subscription(subscription):
 
     now = timezone.now()
 
-    if subscription.billing_cycle == CompanyModuleSubscription.BillingCycle.MONTHLY:
-        expires_at = now + timedelta(days=30)
-
-    elif subscription.billing_cycle == CompanyModuleSubscription.BillingCycle.YEARLY:
-        expires_at = now + timedelta(days=365)
-
-    else:
-        raise SubscriptionError("Invalid billing cycle.")
+    expires_at = add_billing_period(now, subscription.billing_cycle)
 
     subscription.status = CompanyModuleSubscription.Status.ACTIVE
     subscription.starts_at = now
@@ -161,6 +172,74 @@ def activate_subscription(subscription):
     )
 
     return subscription
+
+
+@transaction.atomic
+def renew_subscription(subscription):
+    """Extend access from the later of now or the current expiry."""
+    subscription = (
+        CompanyModuleSubscription.objects
+        .select_for_update()
+        .get(pk=subscription.pk)
+    )
+
+    if subscription.status == CompanyModuleSubscription.Status.CANCELLED:
+        raise SubscriptionError("Cancelled subscriptions cannot be renewed.")
+
+    if subscription.status not in {
+        CompanyModuleSubscription.Status.ACTIVE,
+        CompanyModuleSubscription.Status.EXPIRED,
+    }:
+        raise SubscriptionError("Only active or expired subscriptions can be renewed.")
+
+    now = timezone.now()
+    start = max(now, subscription.expires_at or now)
+    subscription.starts_at = subscription.starts_at or now
+    subscription.expires_at = add_billing_period(start, subscription.billing_cycle)
+    subscription.status = CompanyModuleSubscription.Status.ACTIVE
+    subscription.cancelled_at = None
+    subscription.save(update_fields=[
+        "status", "starts_at", "expires_at", "cancelled_at", "updated_at",
+    ])
+    from apps.company_modules.models import CompanyModule
+    CompanyModule.objects.filter(
+        company_id=subscription.company_id,
+        module_key=subscription.module.key,
+        entitlement_subscription_id=subscription.id,
+    ).update(entitlement_expires_at=subscription.expires_at, updated_at=now)
+    return subscription
+
+
+@transaction.atomic
+def expire_due_subscriptions(now=None):
+    """Expire due subscriptions and disable only their paid installation."""
+    from apps.company_modules.models import CompanyModule
+
+    now = now or timezone.now()
+    subscriptions = (
+        CompanyModuleSubscription.objects
+        .select_for_update()
+        .filter(
+            status=CompanyModuleSubscription.Status.ACTIVE,
+            expires_at__lte=now,
+        )
+    )
+    expired = []
+    for subscription in subscriptions:
+        subscription.status = CompanyModuleSubscription.Status.EXPIRED
+        subscription.save(update_fields=["status", "updated_at"])
+        record_subscription_notification(
+            subscription,
+            "expired",
+            f"expired:{subscription.id}:{subscription.expires_at.isoformat()}",
+        )
+        CompanyModule.objects.filter(
+            company_id=subscription.company_id,
+            module_key=subscription.module.key,
+            entitlement_subscription_id=subscription.id,
+        ).update(is_enabled=False, updated_at=now)
+        expired.append(subscription.id)
+    return expired
 
 
 @transaction.atomic
@@ -198,6 +277,12 @@ def cancel_subscription(subscription):
             "cancelled_at",
             "updated_at",
         ]
+    )
+
+    record_subscription_notification(
+        subscription,
+        "cancelled",
+        f"cancelled:{subscription.id}:{subscription.cancelled_at.isoformat()}",
     )
 
     return subscription

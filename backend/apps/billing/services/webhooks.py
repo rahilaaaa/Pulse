@@ -11,7 +11,9 @@ from apps.billing.models import (
 from apps.billing.services.subscriptions import (
     SubscriptionError,
     activate_subscription,
+    renew_subscription,
 )
+from apps.billing.services.notifications import record_subscription_notification
 from apps.company_modules.services import install_company_module
 
 
@@ -97,10 +99,16 @@ def _activate_paid_payment(payment):
     if payment.status == SubscriptionPayment.Status.PAID:
         return
 
-    if payment.status != SubscriptionPayment.Status.PENDING:
-        raise WebhookProcessingError("The local payment is not pending.")
+    if payment.status not in {
+        SubscriptionPayment.Status.PENDING,
+        SubscriptionPayment.Status.FAILED,
+    }:
+        raise WebhookProcessingError("The local payment is not awaiting capture.")
 
-    subscription = activate_subscription(payment.subscription)
+    if payment.kind == SubscriptionPayment.Kind.RENEWAL:
+        subscription = renew_subscription(payment.subscription)
+    else:
+        subscription = activate_subscription(payment.subscription)
 
     if subscription.created_by_id is None:
         raise WebhookProcessingError(
@@ -112,6 +120,7 @@ def _activate_paid_payment(payment):
             company=subscription.company,
             user=subscription.created_by,
             module_key=subscription.module.key,
+            subscription=subscription,
         )
     except Exception as exc:
         raise WebhookProcessingError(
@@ -142,6 +151,12 @@ def _handle_payment_event(event_type, payload):
         if payment.status == SubscriptionPayment.Status.PENDING:
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status", "updated_at"])
+            record_subscription_notification(
+                payment.subscription,
+                "payment_failure",
+                f"payment_failure:{payment.reference}",
+                {"payment_reference": str(payment.reference)},
+            )
         return
 
     if event_type == "payment.captured":
