@@ -3,13 +3,14 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
-
 from apps.memberships.models import CompanyMembership
 from apps.plugin_manager.models import ModuleCatalog
 from apps.plugin_manager.services import sync_registered_plugins
-
 from .models import CompanyModule
-
+from apps.billing.services.entitlements import (
+    ensure_module_entitlement,
+    SubscriptionRequiredError,
+)
 
 class ModuleNotAvailableError(Exception):
     """Raised when a plugin is not registered or globally available."""
@@ -69,12 +70,23 @@ def get_available_modules(company):
         for module in CompanyModule.objects.filter(company=company)
     }
 
-    catalog_modules = ModuleCatalog.objects.all().order_by("name")
+    catalog_modules = (
+        ModuleCatalog.objects
+        .select_related("subscription_price")
+        .all()
+        .order_by("name")
+    )
 
     result = []
 
     for module in catalog_modules:
         company_module = installed_modules.get(module.key)
+
+        subscription_price = getattr(
+            module,
+            "subscription_price",
+            None,
+        )
 
         is_installed = (
             company_module is not None
@@ -120,6 +132,22 @@ def get_available_modules(company):
             "description": module.description,
             "status": module.status,
             "is_registered": module.is_registered,
+            "requires_subscription": module.requires_subscription,
+            "monthly_price": (
+                subscription_price.monthly_price
+                if subscription_price is not None
+                else None
+            ),
+            "yearly_price": (
+                subscription_price.yearly_price
+                if subscription_price is not None
+                else None
+            ),
+            "currency": (
+                subscription_price.currency
+                if subscription_price is not None
+                else None
+            ),
             "installation_status": installation_status,
             "is_enabled": is_enabled,
             "can_install": can_install,
@@ -200,6 +228,11 @@ def install_company_module(company, user, module_key):
             "and cannot be installed. "
             "Please contact your platform administrator."
         )
+
+    try:
+        ensure_module_entitlement(company, catalog)
+    except SubscriptionRequiredError as exc:
+        raise ValidationError(str(exc))
 
     now = timezone.now()
 
@@ -305,6 +338,20 @@ def enable_company_module(company, user, module_key):
         return module
 
     _get_plugin_manifest(module_key)
+
+    catalog = ModuleCatalog.objects.filter(
+            key=module_key,
+    ).first()
+
+    if catalog is None:
+        raise ModuleNotAvailableError(
+            f"Module '{module_key}' is not registered in the module catalog."
+        )
+
+    try:    
+        ensure_module_entitlement(company, catalog)
+    except SubscriptionRequiredError as exc:
+        raise ValidationError(str(exc))
 
     module.is_enabled = True
     module.save(update_fields=["is_enabled", "updated_at"])

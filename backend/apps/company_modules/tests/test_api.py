@@ -7,6 +7,7 @@ from apps.accounts.models import User
 from apps.companies.models import Company
 from apps.memberships.models import CompanyMembership
 from apps.company_modules.models import CompanyModule
+from apps.billing.models import ModuleSubscriptionPrice
 
 
 class CompanyModuleAPITests(TestCase):
@@ -129,6 +130,115 @@ class CompanyModuleAPITests(TestCase):
         self.assertFalse(hrms["can_access"])
         self.assertTrue(hrms["can_enable"])
         self.assertFalse(hrms["can_disable"])
+
+    def test_free_module_exposes_free_subscription_metadata(self):
+        self.authenticate_as(self.owner)
+
+        response = self.client.get(
+            "/api/company-modules/available/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        hrms = next(
+            module
+            for module in response.data
+            if module["key"] == "hrms"
+        )
+
+        self.assertFalse(hrms["requires_subscription"])
+        self.assertIsNone(hrms["monthly_price"])
+        self.assertIsNone(hrms["yearly_price"])
+        self.assertIsNone(hrms["currency"])
+
+    def test_paid_module_exposes_subscription_pricing(self):
+        module = ModuleCatalog.objects.get(key="hrms")
+        module.requires_subscription = True
+        module.save(update_fields=["requires_subscription"])
+
+        ModuleSubscriptionPrice.objects.create(
+            module=module,
+            monthly_price="99.00",
+            yearly_price="999.00",
+            currency=ModuleSubscriptionPrice.Currency.INR,
+        )
+
+        self.authenticate_as(self.owner)
+
+        response = self.client.get(
+            "/api/company-modules/available/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        hrms = next(
+            module
+            for module in response.data
+            if module["key"] == "hrms"
+        )
+
+        self.assertTrue(hrms["requires_subscription"])
+        self.assertEqual(hrms["monthly_price"], "99.00")
+        self.assertEqual(hrms["yearly_price"], "999.00")
+        self.assertEqual(hrms["currency"], "INR")
+
+    def test_paid_module_without_pricing_exposes_null_prices(self):
+        module = ModuleCatalog.objects.get(key="hrms")
+        module.requires_subscription = True
+        module.save(update_fields=["requires_subscription"])
+
+        self.authenticate_as(self.owner)
+
+        response = self.client.get(
+            "/api/company-modules/available/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        hrms = next(
+            module
+            for module in response.data
+            if module["key"] == "hrms"
+        )
+
+        self.assertTrue(hrms["requires_subscription"])
+        self.assertIsNone(hrms["monthly_price"])
+        self.assertIsNone(hrms["yearly_price"])
+        self.assertIsNone(hrms["currency"])
+
+    def test_subscription_metadata_exposes_monthly_and_yearly_prices(self):
+        module = ModuleCatalog.objects.get(key="project_management")
+        module.requires_subscription = True
+        module.save(update_fields=["requires_subscription"])
+
+        ModuleSubscriptionPrice.objects.create(
+            module=module,
+            monthly_price="125.50",
+            yearly_price="1255.00",
+            currency=ModuleSubscriptionPrice.Currency.INR,
+        )
+
+        self.authenticate_as(self.owner)
+
+        response = self.client.get(
+            "/api/company-modules/available/"
+        )
+
+        project_management = next(
+            module
+            for module in response.data
+            if module["key"] == "project_management"
+        )
+
+        self.assertEqual(
+            project_management["monthly_price"],
+            "125.50",
+        )
+        self.assertEqual(
+            project_management["yearly_price"],
+            "1255.00",
+        )
+        self.assertEqual(project_management["currency"], "INR")
 
     def test_owner_can_install_module(self):
         self.authenticate_as(self.owner)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isAxiosError } from "axios";
 
 import {
   getPlatformAdminModulePricing,
@@ -14,6 +15,7 @@ import "./PlatformAdminPages.css";
 import "./BillingPage.css";
 
 interface PricingDraft {
+  requires_subscription: boolean;
   monthly_price: string;
   yearly_price: string;
 }
@@ -43,6 +45,39 @@ function getStatusLabel(status: string): string {
   return status.replaceAll("_", " ");
 }
 
+function getPricingErrorMessage(
+  error: unknown,
+  moduleName: string,
+): string {
+  if (isAxiosError(error)) {
+    const responseData = error.response?.data as
+      | Record<string, unknown>
+      | undefined;
+
+    if (responseData) {
+      const messages = Object.entries(responseData).flatMap(
+        ([field, value]) => {
+          const values = Array.isArray(value) ? value : [value];
+
+          return values
+            .filter((item): item is string => typeof item === "string")
+            .map((message) =>
+              field === "detail"
+                ? message
+                : `${field.replaceAll("_", " ")}: ${message}`,
+            );
+        },
+      );
+
+      if (messages.length > 0) {
+        return `${moduleName}: ${messages.join(" ")}`;
+      }
+    }
+  }
+
+  return `Unable to update pricing for ${moduleName}. Please try again.`;
+}
+
 export default function BillingPage() {
   const [pricing, setPricing] = useState<PlatformAdminModulePricing[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PricingDraft>>({});
@@ -64,6 +99,7 @@ export default function BillingPage() {
           {
             monthly_price: item.monthly_price ?? "",
             yearly_price: item.yearly_price ?? "",
+            requires_subscription: item.requires_subscription,
           },
         ]),
       ),
@@ -85,6 +121,7 @@ export default function BillingPage() {
               {
                 monthly_price: item.monthly_price ?? "",
                 yearly_price: item.yearly_price ?? "",
+                requires_subscription: item.requires_subscription,
               },
             ]),
           ),
@@ -107,7 +144,7 @@ export default function BillingPage() {
   function updateDraft(
     moduleKey: string,
     field: keyof PricingDraft,
-    value: string,
+    value: string | boolean,
   ) {
     setDrafts((current) => ({
       ...current,
@@ -122,6 +159,10 @@ export default function BillingPage() {
   }
 
   function validateDraft(draft: PricingDraft): string | null {
+    if (!draft.requires_subscription) {
+      return null;
+    }
+
     const monthly = draft.monthly_price.trim();
     const yearly = draft.yearly_price.trim();
 
@@ -158,8 +199,9 @@ export default function BillingPage() {
     }
 
     const payload: ModulePricingUpdatePayload = {
-      monthly_price: draft.monthly_price.trim(),
-      yearly_price: draft.yearly_price.trim(),
+      requires_subscription: draft.requires_subscription,
+      monthly_price: draft.monthly_price.trim() || "0",
+      yearly_price: draft.yearly_price.trim() || "0",
     };
 
     setSavingModule(module.module_key);
@@ -183,14 +225,13 @@ export default function BillingPage() {
         [module.module_key]: {
           monthly_price: updated.monthly_price ?? "",
           yearly_price: updated.yearly_price ?? "",
+          requires_subscription: updated.requires_subscription,
         },
       }));
 
       setSuccess(`Pricing updated for ${module.module_name}.`);
-    } catch {
-      setError(
-        `Unable to update pricing for ${module.module_name}. Please try again.`,
-      );
+    } catch (error) {
+      setError(getPricingErrorMessage(error, module.module_name));
     } finally {
       setSavingModule(null);
     }
@@ -300,6 +341,7 @@ export default function BillingPage() {
           <div className="pab-pricing-list">
             {pricing.map((module) => {
               const draft = drafts[module.module_key] ?? {
+                requires_subscription: module.requires_subscription,
                 monthly_price: "",
                 yearly_price: "",
               };
@@ -307,6 +349,8 @@ export default function BillingPage() {
               const isSaving = savingModule === module.module_key;
 
               const hasChanges =
+                draft.requires_subscription !==
+                  module.requires_subscription ||
                 draft.monthly_price !== (module.monthly_price ?? "") ||
                 draft.yearly_price !== (module.yearly_price ?? "");
 
@@ -328,6 +372,69 @@ export default function BillingPage() {
                     >
                       {getStatusLabel(module.module_status)}
                     </span>
+                  </div>
+
+                  <div className="pab-subscription-setting">
+                    <div>
+                      <span className="pab-setting-label">Module access model</span>
+                      <p>
+                        Choose whether companies need an active subscription to install this module.
+                      </p>
+                    </div>
+
+                    <div
+                      className="pab-subscription-options"
+                      role="radiogroup"
+                      aria-label={`${module.module_name} access model`}
+                    >
+                      <label
+                        className={`pab-subscription-option ${
+                          !draft.requires_subscription ? "selected" : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={`${module.module_key}-subscription-setting`}
+                          checked={!draft.requires_subscription}
+                          disabled={savingModule !== null}
+                          onChange={() =>
+                            updateDraft(
+                              module.module_key,
+                              "requires_subscription",
+                              false,
+                            )
+                          }
+                        />
+                        <span>
+                          <strong>Free</strong>
+                          <small>No subscription payment required.</small>
+                        </span>
+                      </label>
+
+                      <label
+                        className={`pab-subscription-option ${
+                          draft.requires_subscription ? "selected" : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={`${module.module_key}-subscription-setting`}
+                          checked={draft.requires_subscription}
+                          disabled={savingModule !== null}
+                          onChange={() =>
+                            updateDraft(
+                              module.module_key,
+                              "requires_subscription",
+                              true,
+                            )
+                          }
+                        />
+                        <span>
+                          <strong>Paid</strong>
+                          <small>Requires an active subscription.</small>
+                        </span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className="pab-current-prices">
@@ -352,6 +459,13 @@ export default function BillingPage() {
                     </div>
                   </div>
 
+                  {!draft.requires_subscription && (
+                    <div className="pab-free-pricing-note" role="status">
+                      This module is free. The stored price values are not used
+                      for access or payment while Free is selected.
+                    </div>
+                  )}
+
                   <div className="pab-edit-pricing">
                     <label className="pa-field">
                       <span>Monthly price (₹)</span>
@@ -361,7 +475,7 @@ export default function BillingPage() {
                         min="0"
                         step="0.01"
                         value={draft.monthly_price}
-                        disabled={savingModule !== null}
+                        disabled={!draft.requires_subscription || savingModule !== null}
                         onChange={(event) =>
                           updateDraft(
                             module.module_key,
@@ -380,7 +494,7 @@ export default function BillingPage() {
                         min="0"
                         step="0.01"
                         value={draft.yearly_price}
-                        disabled={savingModule !== null}
+                        disabled={!draft.requires_subscription || savingModule !== null}
                         onChange={(event) =>
                           updateDraft(
                             module.module_key,

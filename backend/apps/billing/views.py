@@ -1,16 +1,22 @@
 
-from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+import json
+
 from django.shortcuts import get_object_or_404
+from django.core.exceptions import ImproperlyConfigured
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_exempt
 
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.billing.gateways.razorpay import RazorpayGateway
 from apps.billing.models import (
     CompanyModuleSubscription,
+    RazorpayWebhookEvent,
     SubscriptionPayment,
 )
 from apps.billing.serializers import (
@@ -34,6 +40,10 @@ from apps.billing.services.subscriptions import (
     create_pending_subscription,
     get_company_subscriptions,
 )
+from apps.billing.services.webhooks import (
+    WebhookProcessingError,
+    process_webhook_event,
+)
 from apps.memberships.models import CompanyMembership
 from apps.memberships.permissions.company_access import HasActiveCompany
 from apps.platform_admin.permissions import IsPlatformAdmin
@@ -44,7 +54,6 @@ def _require_billing_admin(request):
     """
     Only active company owners and admins can manage billing.
     """
-
     membership = CompanyMembership.objects.filter(
         company=request.company,
         user=request.user,
@@ -63,6 +72,53 @@ def _require_billing_admin(request):
         raise PermissionDenied(
             "Only company owners and admins can manage billing."
         )
+
+
+def _validate_paid_module_checkout(module_key, billing_cycle):
+    """
+    Validate the Platform Admin's free/paid decision and selected price.
+
+    This validation happens before calling create_pending_subscription().
+    The subscription service remains unchanged.
+    """
+    module = ModuleCatalog.objects.filter(
+        key=module_key,
+        is_registered=True,
+        status=ModuleCatalog.Status.AVAILABLE,
+    ).first()
+
+    if module is None:
+        raise ValidationError({
+            "module_key": "This module is unavailable."
+        })
+
+    if not module.requires_subscription:
+        raise ValidationError({
+            "module_key": "This module is free and does not require a subscription."
+        })
+
+    price = getattr(module, "subscription_price", None)
+
+    if price is None:
+        raise ValidationError({
+            "detail": "Subscription pricing has not been configured for this module."
+        })
+
+    if billing_cycle == CompanyModuleSubscription.BillingCycle.MONTHLY:
+        selected_price = price.monthly_price
+    elif billing_cycle == CompanyModuleSubscription.BillingCycle.YEARLY:
+        selected_price = price.yearly_price
+    else:
+        raise ValidationError({
+            "billing_cycle": "Invalid billing cycle."
+        })
+
+    if selected_price <= 0:
+        raise ValidationError({
+            "billing_cycle": (
+                f"The {billing_cycle} price for this module must be greater than zero."
+            )
+        })
 
 
 # --------------------------------------------------
@@ -89,6 +145,9 @@ class PlatformAdminModulePricingUpdateView(APIView):
         try:
             price = update_module_subscription_pricing(
                 module_key=module_key,
+                requires_subscription=serializer.validated_data[
+                    "requires_subscription"
+                ],
                 monthly_price=serializer.validated_data["monthly_price"],
                 yearly_price=serializer.validated_data["yearly_price"],
                 user=request.user,
@@ -104,6 +163,7 @@ class PlatformAdminModulePricingUpdateView(APIView):
                 "message": "Module pricing updated successfully.",
                 "module_key": price.module.key,
                 "module_name": price.module.name,
+                "requires_subscription": price.module.requires_subscription,
                 "monthly_price": price.monthly_price,
                 "yearly_price": price.yearly_price,
                 "currency": price.currency,
@@ -149,11 +209,21 @@ class CompanySubscriptionListCreateView(APIView):
         serializer = CreateSubscriptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        module_key = serializer.validated_data["module_key"]
+        billing_cycle = serializer.validated_data["billing_cycle"]
+
+        # Validate the Platform Admin's free/paid decision and price
+        # before creating a pending subscription.
+        _validate_paid_module_checkout(
+            module_key=module_key,
+            billing_cycle=billing_cycle,
+        )
+
         try:
             subscription = create_pending_subscription(
                 company=request.company,
-                module_key=serializer.validated_data["module_key"],
-                billing_cycle=serializer.validated_data["billing_cycle"],
+                module_key=module_key,
+                billing_cycle=billing_cycle,
                 user=request.user,
             )
         except SubscriptionError as exc:
@@ -200,7 +270,12 @@ class CreatePaymentOrderView(APIView):
         except PaymentError as exc:
             raise ValidationError({"detail": str(exc)})
 
-        gateway = RazorpayGateway()
+        try:
+            gateway = RazorpayGateway()
+        except ImproperlyConfigured:
+            raise ValidationError({
+                "detail": "Razorpay payment gateway is not configured."
+            })
 
         return Response(
             {
@@ -239,6 +314,7 @@ class VerifyPaymentView(APIView):
                 order_id=serializer.validated_data["razorpay_order_id"],
                 payment_id=serializer.validated_data["razorpay_payment_id"],
                 signature=serializer.validated_data["razorpay_signature"],
+                user=request.user,
             )
         except PaymentError as exc:
             raise ValidationError({"detail": str(exc)})
@@ -286,5 +362,68 @@ class CancelSubscriptionView(APIView):
                 "subscription_id": subscription.id,
                 "status": subscription.status,
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class RazorpayWebhookView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        signature = request.headers.get("X-Razorpay-Signature")
+        if not signature:
+            return Response(
+                {"detail": "Missing Razorpay webhook signature."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            RazorpayGateway.verify_webhook_signature(request.body, signature)
+        except Exception:
+            return Response(
+                {"detail": "Invalid Razorpay webhook signature."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            payload = json.loads(request.body)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Invalid Razorpay webhook payload."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        event_id = payload.get("id")
+        event_type = payload.get("event")
+
+        if not event_id or not event_type:
+            return Response(
+                {"detail": "Razorpay webhook event metadata is missing."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            result = process_webhook_event(
+                event_id=event_id,
+                event_type=event_type,
+                payload=payload,
+            )
+        except WebhookProcessingError:
+            return Response(
+                {"detail": "Webhook processing failed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if result == "failed":
+            event = RazorpayWebhookEvent.objects.get(event_id=event_id)
+            return Response(
+                {"detail": event.error},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {"status": result},
             status=status.HTTP_200_OK,
         )

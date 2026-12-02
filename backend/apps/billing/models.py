@@ -254,3 +254,43 @@ class SubscriptionPayment(models.Model):
 
     def __str__(self):
         return f"{self.reference} - {self.status}"
+
+
+class RazorpayWebhookEvent(models.Model):
+    class Status(models.TextChoices):
+        RECEIVED = "received", "Received"
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        IGNORED = "ignored", "Ignored"
+        FAILED = "failed", "Failed"
+
+    event_id = models.CharField(max_length=150, unique=True)
+    event_type = models.CharField(max_length=100)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.RECEIVED,
+        db_index=True,
+    )
+    error = models.TextField(blank=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "razorpay_webhook_events"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["event_type", "status"],
+                name="razorpay_event_type_status_idx",
+            ),
+            models.Index(
+                fields=["created_at"],
+                name="razorpay_event_created_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event_id} - {self.status}"

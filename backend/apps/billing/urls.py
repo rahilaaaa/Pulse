@@ -8,6 +8,7 @@ from apps.billing.views import (
     CreatePaymentOrderView,
     VerifyPaymentView,
     CancelSubscriptionView,
+    RazorpayWebhookView,
 )
 
 app_name = "billing"
@@ -47,5 +48,10 @@ urlpatterns = [
         "payments/verify/",
         VerifyPaymentView.as_view(),
         name="verify-payment",
+    ),
+    path(
+        "webhook/",
+        RazorpayWebhookView.as_view(),
+        name="razorpay-webhook",
     ),
 ]

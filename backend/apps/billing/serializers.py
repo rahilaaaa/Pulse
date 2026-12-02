@@ -27,6 +27,11 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    requires_subscription = serializers.BooleanField(
+        source="module.requires_subscription",
+        read_only=True,
+    )
+
     class Meta:
         model = ModuleSubscriptionPrice
         fields = [
@@ -34,6 +39,7 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
             "module_key",
             "module_name",
             "module_status",
+            "requires_subscription",
             "monthly_price",
             "yearly_price",
             "currency",
@@ -45,6 +51,7 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
             "module_key",
             "module_name",
             "module_status",
+            "requires_subscription",
             "currency",
             "created_at",
             "updated_at",
@@ -52,6 +59,8 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
 
 
 class UpdateModuleSubscriptionPriceSerializer(serializers.Serializer):
+    requires_subscription = serializers.BooleanField()
+
     monthly_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,

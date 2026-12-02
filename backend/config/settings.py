@@ -9,7 +9,10 @@ from django.core.exceptions import ImproperlyConfigured
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BASE_DIR.parent / ".env"
-load_dotenv(ENV_FILE)
+# The repository root .env is the source of truth for the local development
+# server.  Override inherited process values so a long-lived IDE or shell
+# cannot keep stale payment credentials after the .env file is updated.
+load_dotenv(ENV_FILE, override=True)
 
 
 

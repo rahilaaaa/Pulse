@@ -39,6 +39,64 @@
   font-size: 11px;
 }
 
+.pab-subscription-setting {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  padding: 16px 0;
+}
+
+.pab-setting-label {
+  color: var(--color-text);
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pab-subscription-setting p {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin: 5px 0 0;
+}
+
+.pab-subscription-options {
+  display: flex;
+  gap: 10px;
+}
+
+.pab-subscription-option {
+  align-items: flex-start;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  min-width: 160px;
+  padding: 10px 12px;
+}
+
+.pab-subscription-option.selected {
+  background: var(--color-input);
+  border-color: var(--color-primary);
+}
+
+.pab-subscription-option input {
+  margin-top: 2px;
+}
+
+.pab-subscription-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pab-subscription-option small {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
 .pab-module-status {
   padding: 5px 10px;
   border-radius: 20px;
@@ -95,6 +153,16 @@
   font-weight: 600;
 }
 
+.pab-free-pricing-note {
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin-top: 16px;
+  padding: 10px 12px;
+}
+
 .pab-edit-pricing {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -146,5 +214,19 @@
 
   .pab-module-heading {
     flex-direction: column;
+  }
+
+  .pab-subscription-setting {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pab-subscription-options {
+    width: 100%;
+  }
+
+  .pab-subscription-option {
+    flex: 1;
+    min-width: 0;
   }
 }

@@ -2,7 +2,6 @@ import api from "./axios";
 import type {
   CompanySetupRequest,
   OnboardingStatusResponse,
-  CompleteOnboardingRequest,
   CompleteOnboardingResponse,
 } from "../types/onboarding";
 

@@ -3077,6 +3077,138 @@
   line-height: 1.6;
 }
 
+.module-pricing-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.module-pricing-label {
+  color: #1d4ed8;
+  font-weight: 650;
+}
+
+.module-purchase-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.module-purchase-dialog {
+  width: min(100%, 480px);
+  padding: 24px;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2);
+}
+
+.module-purchase-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.module-purchase-header h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 20px;
+}
+
+.module-purchase-close {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.module-purchase-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.module-purchase-description {
+  margin: 16px 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.module-billing-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.module-billing-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #dbe2ec;
+  border-radius: 9px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.module-billing-option.selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.module-billing-option input {
+  margin-top: 3px;
+  accent-color: #2563eb;
+}
+
+.module-billing-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.module-billing-option strong {
+  color: #172033;
+  font-size: 13px;
+}
+
+.module-billing-option small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.module-purchase-status {
+  margin: 12px 0;
+  color: #2563eb;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.module-purchase-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
 /* Empty state */
 
 .modules-empty-state {

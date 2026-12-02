@@ -110,6 +110,7 @@ export interface PlatformAdminModulePricing {
   module_key: string;
   module_name: string;
   module_status: ModuleLifecycleStatus;
+  requires_subscription: boolean;
   monthly_price: string | null;
   yearly_price: string | null;
   currency: "INR";
@@ -118,6 +119,7 @@ export interface PlatformAdminModulePricing {
 }
 
 export interface ModulePricingUpdatePayload {
+  requires_subscription: boolean;
   monthly_price: string;
   yearly_price: string;
 }
