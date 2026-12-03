@@ -1,0 +1,27 @@
+import api from "./axios";
+import type { AttendancePage, AttendanceRecord, AttendanceSummary, EligibleMembership, HrmsDashboard, HrmsEmployee, HrmsLookup, LeaveBalance, LeaveRequest, LeaveType } from "../types/hrms";
+
+export const getEmployees = async () => (await api.get<HrmsEmployee[]>("/plugins/hrms/employees/")).data;
+export const getEmployee = async (id: number) => (await api.get<HrmsEmployee>(`/plugins/hrms/employees/${id}/`)).data;
+export const getDepartments = async () => (await api.get<HrmsLookup[]>("/plugins/hrms/departments/")).data;
+export const getDesignations = async () => (await api.get<HrmsLookup[]>("/plugins/hrms/designations/")).data;
+export const getEligibleMemberships = async () => (await api.get<EligibleMembership[]>("/plugins/hrms/eligible-memberships/")).data;
+export const createEmployee = async (payload: Record<string, unknown>) => (await api.post<HrmsEmployee>("/plugins/hrms/employees/", payload)).data;
+export const updateEmployee = async (id: number, payload: Record<string, unknown>) => (await api.patch<HrmsEmployee>(`/plugins/hrms/employees/${id}/`, payload)).data;
+export const createDepartment = async (name: string) => (await api.post<HrmsLookup>("/plugins/hrms/departments/", { name })).data;
+export const createDesignation = async (name: string) => (await api.post<HrmsLookup>("/plugins/hrms/designations/", { name })).data;
+export const checkIn = async () => (await api.post<AttendanceRecord>("/plugins/hrms/attendance/check-in/", {})).data;
+export const checkOut = async () => (await api.post<AttendanceRecord>("/plugins/hrms/attendance/check-out/", {})).data;
+export const getMyAttendance = async (params?: Record<string, string>) => (await api.get<AttendancePage>("/plugins/hrms/attendance/me/", { params })).data;
+export const getAttendance = async (params?: Record<string, string>) => (await api.get<AttendancePage>("/plugins/hrms/attendance/", { params })).data;
+export const getAttendanceSummary = async (date?: string) => (await api.get<AttendanceSummary>("/plugins/hrms/attendance/summary/", { params: date ? { date } : undefined })).data;
+export const correctAttendance = async (id: number, payload: { check_in_at: string; check_out_at: string | null; reason: string }) => (await api.patch<AttendanceRecord>(`/plugins/hrms/attendance/${id}/correct/`, payload)).data;
+export const getLeaveTypes = async () => (await api.get<LeaveType[]>("/plugins/hrms/leave/types/")).data;
+export const getMyLeaveBalances = async () => (await api.get<LeaveBalance[]>("/plugins/hrms/leave/balances/me/")).data;
+export const getLeaveRequests = async (params?: Record<string, string>) => (await api.get<{ count: number; results: LeaveRequest[] }>("/plugins/hrms/leave/requests/", { params })).data;
+export const createLeaveRequest = async (payload: Record<string, unknown>) => (await api.post<LeaveRequest>("/plugins/hrms/leave/requests/", payload)).data;
+export const decideLeaveRequest = async (id: number, action: "approve" | "reject", comment?: string) => (await api.post<LeaveRequest>(`/plugins/hrms/leave/requests/${id}/${action}/`, { comment: comment || "" })).data;
+export const cancelLeaveRequest = async (id: number) => (await api.post<LeaveRequest>(`/plugins/hrms/leave/requests/${id}/cancel/`, {})).data;
+export const createLeaveType = async (payload: Record<string, unknown>) => (await api.post<LeaveType>("/plugins/hrms/leave/types/", payload)).data;
+export const createHoliday = async (payload: Record<string, unknown>) => (await api.post("/plugins/hrms/holidays/", payload)).data;
+export const getHrmsDashboard = async () => (await api.get<HrmsDashboard>("/plugins/hrms/dashboard/")).data;

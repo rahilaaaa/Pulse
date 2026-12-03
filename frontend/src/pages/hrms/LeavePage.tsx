@@ -1,0 +1,17 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { cancelLeaveRequest, createLeaveRequest, getLeaveRequests, getLeaveTypes, getMyLeaveBalances } from "../../api/hrms";
+import type { LeaveBalance, LeaveRequest, LeaveType } from "../../types/hrms";
+import "./EmployeesPage.css";
+
+export default function LeavePage() {
+  const [types, setTypes] = useState<LeaveType[]>([]);
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
+  const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async () => { try { const [leaveTypes, leaveBalances, leaveRequests] = await Promise.all([getLeaveTypes(), getMyLeaveBalances(), getLeaveRequests()]); setTypes(leaveTypes); setBalances(leaveBalances); setRequests(leaveRequests.results); } catch { setError("Unable to load leave data."); } };
+  useEffect(() => { void load(); }, []);
+  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setBusy(true); setError(""); const data = new FormData(event.currentTarget); try { await createLeaveRequest({ leave_type_id: Number(data.get("leave_type_id")), start_date: data.get("start_date"), end_date: data.get("end_date"), is_half_day: data.get("is_half_day") === "on", half_day_period: data.get("half_day_period"), reason: data.get("reason") }); event.currentTarget.reset(); await load(); } catch { setError("Unable to submit leave request."); } finally { setBusy(false); } };
+  return <section className="hrms-page"><div className="hrms-heading"><div><span className="hrms-eyebrow">HRMS</span><h1>My leave</h1></div></div>{error && <p className="hrms-error">{error}</p>}<div className="hrms-card"><h2>Available balances</h2><table><thead><tr><th>Leave type</th><th>Allocated</th><th>Used</th><th>Pending</th><th>Available</th></tr></thead><tbody>{balances.map((item) => <tr key={item.id}><td>{item.leave_type_name}</td><td>{item.allocated_days}</td><td>{item.used_days}</td><td>{item.pending_days}</td><td>{item.available_days}</td></tr>)}</tbody></table></div><div className="hrms-card"><h2>Apply for leave</h2><form className="hrms-form" onSubmit={submit}><label>Leave type<select name="leave_type_id" required><option value="">Select</option>{types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="hrms-two"><label>Start date<input name="start_date" type="date" required /></label><label>End date<input name="end_date" type="date" required /></label></div><label><input name="is_half_day" type="checkbox" /> Half day</label><select name="half_day_period"><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select><label>Reason<textarea name="reason" required /></label><button className="hrms-primary" disabled={busy}>Submit request</button></form></div><div className="hrms-card"><h2>My requests</h2><table><thead><tr><th>Type</th><th>Dates</th><th>Duration</th><th>Status</th><th>Comment</th><th /></tr></thead><tbody>{requests.map((item) => <tr key={item.id}><td>{item.leave_type_name}</td><td>{item.start_date} – {item.end_date}</td><td>{item.duration}</td><td>{item.status}</td><td>{item.decision_comment || "—"}</td><td>{item.status === "pending" && <button onClick={() => void cancelLeaveRequest(item.id).then(load).catch(() => setError("Unable to cancel request."))}>Cancel</button>}</td></tr>)}</tbody></table></div></section>;
+}

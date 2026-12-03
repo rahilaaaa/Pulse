@@ -5,20 +5,25 @@
 ========================================= */
 
 :root {
-  --color-primary: #91bff3;
-  --color-primary-hover: #7eafea;
-  --color-primary-soft: #edf5ff;
+  /* Shared light-blue product palette */
+  --color-primary: #dcebff;
+  --color-primary-hover: #c9dfff;
+  --color-primary-soft: #eaf3ff;
+  --color-primary-strong: #24558f;
+  --color-primary-muted: #5e84b1;
+  --color-focus: #80b4f0;
 
-  --color-background: #ffffff;
+  --color-background: #f8fafd;
   --color-surface: #ffffff;
-  --color-input: #f4f4f4;
+  --color-input: #f5f8fc;
 
-  --color-text: #171717;
-  --color-text-secondary: #777777;
-  --color-border: #e8e8e8;
+  --color-text: #172033;
+  --color-text-secondary: #64748b;
+  --color-border: #e5eaf2;
 
   --color-danger: #dc4444;
   --color-danger-background: #fff2f2;
+  --color-danger-border: #fecaca;
 
   --color-success: #18794e;
   --color-success-background: #e8f7ef;

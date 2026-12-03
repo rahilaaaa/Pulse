@@ -100,6 +100,11 @@ class PluginAccessSecurityTests(TestCase):
         return CompanyModule.objects.create(
             company=company,
             module_key=module_key,
+            entitlement_type=(
+                CompanyModule.EntitlementType.PAID
+                if ModuleCatalog.objects.get(key=module_key).requires_subscription
+                else CompanyModule.EntitlementType.FREE
+            ),
             status=CompanyModule.Status.INSTALLED,
             is_enabled=True,
             installed_by=self.user,
@@ -117,7 +122,7 @@ class PluginAccessSecurityTests(TestCase):
     ):
         now = timezone.now()
 
-        return CompanyModuleSubscription.objects.create(
+        subscription = CompanyModuleSubscription.objects.create(
             company=company,
             module=self.get_hrms_catalog(),
             billing_cycle=CompanyModuleSubscription.BillingCycle.MONTHLY,
@@ -136,6 +141,12 @@ class PluginAccessSecurityTests(TestCase):
             ),
             created_by=self.user,
         )
+        # Paid installations reference their specific subscription entitlement.
+        CompanyModule.objects.filter(
+            company=company, module_key="hrms",
+            entitlement_type=CompanyModule.EntitlementType.PAID,
+        ).update(entitlement_subscription_id=subscription.id)
+        return subscription
 
     def install_via_service(self, company, module_key="hrms"):
         return install_company_module(
@@ -465,6 +476,32 @@ class PluginAccessSecurityTests(TestCase):
     # ---------------------------------------------------------
     # Global module availability
     # ---------------------------------------------------------
+
+    def test_paid_installation_cannot_use_another_company_subscription(self):
+        self.hrms_catalog.requires_subscription = True
+        self.hrms_catalog.save(update_fields=["requires_subscription"])
+        installation = self.install_module(self.company_a, "hrms")
+        subscription = self.create_hrms_subscription(self.company_b)
+        installation.entitlement_subscription_id = subscription.id
+        installation.save(update_fields=["entitlement_subscription_id"])
+        self.authenticate_for_company(self.company_a)
+        response = self.client.get("/api/plugins/hrms/dashboard/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_expired_paid_installation_stays_blocked_when_catalog_becomes_free(self):
+        self.hrms_catalog.requires_subscription = True
+        self.hrms_catalog.save(update_fields=["requires_subscription"])
+        self.install_module(self.company_a, "hrms")
+        self.create_hrms_subscription(
+            self.company_a,
+            starts_at=timezone.now() - timedelta(days=60),
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+        self.hrms_catalog.requires_subscription = False
+        self.hrms_catalog.save(update_fields=["requires_subscription"])
+        self.authenticate_for_company(self.company_a)
+        response = self.client.get("/api/plugins/hrms/dashboard/")
+        self.assertEqual(response.status_code, 403)
 
     def test_maintenance_module_blocks_access(self):
         self.hrms_catalog.status = ModuleCatalog.Status.MAINTENANCE

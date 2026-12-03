@@ -1,8 +1,8 @@
 from rest_framework.permissions import BasePermission
 
 from apps.billing.services.entitlements import (
-    has_active_subscription,
-    module_requires_subscription,
+    ensure_module_entitlement,
+    SubscriptionRequiredError,
 )
 from apps.plugin_manager.models import ModuleCatalog
 
@@ -38,17 +38,21 @@ class HasInstalledModule(BasePermission):
         if module is None:
             return False
 
-        is_enabled = CompanyModule.objects.filter(
+        installation = CompanyModule.objects.filter(
             company=company,
             module_key=module_key,
             status=CompanyModule.Status.INSTALLED,
             is_enabled=True,
-        ).exists()
+        ).first()
 
-        if not is_enabled:
+        if installation is None:
             return False
 
-        if not module_requires_subscription(module):
-            return True
-
-        return has_active_subscription(company, module)
+        # Match installation/enablement and module-list entitlement checks.
+        # A catalog price change must not revoke a preserved free entitlement
+        # or remove the subscription requirement from a paid installation.
+        try:
+            ensure_module_entitlement(company, module, installation)
+        except SubscriptionRequiredError:
+            return False
+        return True

@@ -18,6 +18,18 @@ export interface CompanySubscription {
   expires_at: string | null;
   cancelled_at: string | null;
   created_at: string;
+  payment_status: "pending" | "paid" | "failed" | "refunded" | "not_applicable";
+  payments: SubscriptionPayment[];
+}
+
+export interface SubscriptionPayment {
+  reference: string;
+  kind: "initial" | "renewal";
+  amount: string;
+  currency: string;
+  status: "pending" | "paid" | "failed" | "refunded";
+  paid_at: string | null;
+  created_at: string;
 }
 
 export interface CreateSubscriptionRequest {

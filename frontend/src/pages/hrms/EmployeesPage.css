@@ -1,0 +1,10 @@
+.hrms-page { max-width: 1180px; margin: 0 auto; padding: 28px; color: #16324f; }
+.hrms-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.hrms-heading h1, .hrms-heading h2 { margin: 4px 0 0; }
+.hrms-eyebrow { color: #4299d4; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.hrms-card { background: #fff; border: 1px solid #dbeaf4; border-radius: 12px; padding: 18px; box-shadow: 0 8px 24px rgba(60, 125, 165, .08); overflow-x: auto; }
+.hrms-card table { width: 100%; border-collapse: collapse; } .hrms-card th, .hrms-card td { padding: 12px 10px; border-bottom: 1px solid #edf3f7; text-align: left; white-space: nowrap; } .hrms-card th { color: #658097; font-size: 12px; }
+.hrms-primary { border: 0; border-radius: 8px; padding: 10px 15px; color: #fff; background: #4299d4; cursor: pointer; } .hrms-status { color: #287f58; background: #e6f7ef; border-radius: 20px; padding: 7px 12px; }
+.hrms-empty, .hrms-error { color: #6b8295; } .hrms-error { color: #b33d4d; }
+.hrms-modal { position: fixed; inset: 0; background: rgba(16, 43, 67, .35); display: grid; place-items: center; padding: 20px; z-index: 10; }
+.hrms-form { width: min(540px, 100%); background: white; border-radius: 12px; padding: 24px; display: grid; gap: 14px; } .hrms-form label { display: grid; gap: 6px; font-size: 13px; color: #536d82; } .hrms-form input, .hrms-form select { padding: 10px; border: 1px solid #cfe0ec; border-radius: 7px; } .hrms-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .hrms-profile { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; } .hrms-profile p { margin: 0; display: grid; gap: 5px; color: #536d82; } .hrms-profile strong { color: #16324f; }

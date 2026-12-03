@@ -12,6 +12,7 @@ import type {
   PaginatedResponse,
   PlatformAdminModulePricing,
   ModulePricingUpdatePayload,
+  PlatformAdminBillingOverview,
 } from "../types/platformAdmin";
 
 
@@ -144,6 +145,14 @@ export async function updatePlatformAdminModulePricing(
   const response = await api.put<PlatformAdminModulePricing>(
     `/platform-admin/billing/pricing/${encodeURIComponent(moduleKey)}/`,
     payload,
+  );
+
+  return response.data;
+}
+
+export async function getPlatformAdminBillingOverview(): Promise<PlatformAdminBillingOverview> {
+  const response = await api.get<PlatformAdminBillingOverview>(
+    "/platform-admin/billing/overview/",
   );
 
   return response.data;

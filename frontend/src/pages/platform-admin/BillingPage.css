@@ -2,6 +2,113 @@
   gap: 24px;
 }
 
+.pab-compact-heading {
+  align-items: center;
+}
+
+.pab-section-heading {
+  margin-bottom: 12px;
+}
+
+.pab-section-heading h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.pab-overview-grid {
+  margin-bottom: 0;
+}
+
+.pab-pricing-table,
+.pab-subscription-table {
+  min-width: 860px;
+}
+
+.pab-pricing-table td,
+.pab-subscription-table td {
+  vertical-align: middle;
+}
+
+.pab-table-subtext {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.pab-pricing-type {
+  display: inline-flex;
+  gap: 5px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-background);
+}
+
+.pab-pricing-type label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pab-pricing-type label.selected {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  font-weight: 600;
+}
+
+.pab-pricing-type input {
+  margin: 0;
+  accent-color: var(--color-primary-strong);
+}
+
+.pab-inline-price {
+  width: 105px;
+  min-height: 36px;
+  padding: 0 9px;
+}
+
+.pab-data-status {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-background);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.pab-data-status-paid,
+.pab-data-status-active {
+  background: var(--color-success-background);
+  color: var(--color-success);
+}
+
+.pab-data-status-pending {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+
+.pab-data-status-failed,
+.pab-data-status-expired,
+.pab-data-status-cancelled {
+  background: var(--color-danger-background);
+  color: var(--color-danger);
+}
+
+.pab-empty-cell {
+  padding: 28px 16px !important;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
 .pab-pricing-panel {
   display: flex;
   flex-direction: column;

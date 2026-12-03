@@ -5,9 +5,9 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { usePermissions } from "../contexts/PermissionContext";
 import ProfileDropdown from "../components/ProfileDropdown";
-import { getCompanyModules } from "../api/companyModules";
+import { getAvailableModules } from "../api/companyModules";
 
-import type { CompanyModule } from "../types/companyModules";
+import type { AvailableModule } from "../types/companyModules";
 
 function formatModuleName(moduleKey: string): string {
   return moduleKey
@@ -23,7 +23,7 @@ export default function DashboardLayout() {
     hasPermission,
   } = usePermissions();
 
-  const [modules, setModules] = useState<CompanyModule[]>([]);
+  const [modules, setModules] = useState<AvailableModule[]>([]);
   const [modulesLoading, setModulesLoading] = useState(true);
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export default function DashboardLayout() {
       }
 
       try {
-        const result = await getCompanyModules();
+        const result = await getAvailableModules();
 
         if (!active || currentRequestId !== requestId) {
           return;
@@ -49,8 +49,9 @@ export default function DashboardLayout() {
         setModules(
           result.filter(
             (module) =>
-              module.status === "installed" &&
-              module.is_enabled === true,
+              module.installation_status === "installed" &&
+              module.is_enabled === true &&
+              module.can_access === true,
           ),
         );
       } catch (error) {
@@ -133,22 +134,23 @@ export default function DashboardLayout() {
                 Company Details
               </NavLink>
 
+              <NavLink to="/billing">
+                Billing
+              </NavLink>
+
               {!modulesLoading && modules.length > 0 && (
                 <div className="sidebar-module-section">
                   <div className="sidebar-section-label">
                     WORKSPACE MODULES
                   </div>
 
-                  {modules.map((module) => (
-                    <NavLink
-                      key={module.module_key}
-                      to={`/workspace-modules/${encodeURIComponent(
-                        module.module_key,
-                      )}`}
-                    >
-                      {formatModuleName(module.module_key)}
-                    </NavLink>
-                  ))}
+                    {modules.map((module) => module.key === "hrms" ? (
+                      <NavLink key={module.key} to="/hrms">HRMS</NavLink>
+                    ) : (
+                      <NavLink key={module.key} to={`/workspace-modules/${encodeURIComponent(module.key)}`}>
+                        {formatModuleName(module.key)}
+                      </NavLink>
+                    ))}
                 </div>
               )}
             </>

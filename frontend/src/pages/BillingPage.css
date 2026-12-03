@@ -1,0 +1,13 @@
+.company-billing-page { padding: 18px 26px 32px; }
+.company-billing-message { margin: 0 0 14px; color: var(--color-primary-strong); }
+.company-billing-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+.company-billing-card h2 { margin: 0 0 14px; font-size: 16px; }
+.company-billing-table-wrap { overflow-x: auto; }
+.company-billing-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.company-billing-table th, .company-billing-table td { border-bottom: 1px solid var(--color-border); padding: 11px 10px; text-align: left; white-space: nowrap; }
+.company-billing-table th { color: var(--color-text-muted); font-weight: 600; }
+.company-billing-actions { display: flex; gap: 8px; }
+.company-billing-actions button { border: 1px solid var(--color-border-strong); border-radius: 7px; background: var(--color-primary); color: var(--color-primary-strong); padding: 7px 11px; cursor: pointer; }
+.company-billing-actions button:hover { background: var(--color-primary-hover); }
+.company-billing-actions .secondary { background: var(--color-surface); }
+.company-payment-history > div { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 12px; border-bottom: 1px solid var(--color-border); padding: 9px 0; font-size: 13px; }

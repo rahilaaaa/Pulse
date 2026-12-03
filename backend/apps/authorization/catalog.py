@@ -71,6 +71,74 @@ CORE_PERMISSION_CATEGORY_BY_CODENAME = {
 }
 
 
+# Canonical HRMS permission registry.  The plugin manifest imports this
+# registry so permission names, labels, descriptions, and activation state
+# cannot drift between the plugin and the Roles & Permissions catalog.
+HRMS_PERMISSION_DEFINITIONS = (
+    ("hrms.employee.view", "View employees", "View authorized employee records.", True),
+    ("hrms.employee.manage", "Manage employees", "Create and update HRMS employment records.", True),
+    ("hrms.department.view", "View departments", "List HRMS departments.", True),
+    ("hrms.department.manage", "Manage departments", "Create and update HRMS departments.", True),
+    ("hrms.designation.view", "View designations", "List HRMS designations.", True),
+    ("hrms.designation.manage", "Manage designations", "Create and update HRMS designations.", True),
+    ("hrms.attendance.view", "View attendance", "View authorized attendance records.", True),
+    ("hrms.attendance.check_in", "Check in", "Record the caller's attendance check-in.", True),
+    ("hrms.attendance.check_out", "Check out", "Record the caller's attendance check-out.", True),
+    ("hrms.attendance.manage", "Manage attendance", "Manage company attendance records.", True),
+    ("hrms.leave.view", "View leave", "Read leave policies and requests.", True),
+    ("hrms.leave.request", "Request leave", "Create a leave request for the caller.", True),
+    ("hrms.leave.decide", "Decide leave requests", "Approve or reject leave requests.", True),
+    ("hrms.leave.manage", "Manage leave", "Manage leave settings and policies.", True),
+    ("hrms.holiday.view", "View holidays", "View company holidays.", True),
+    ("hrms.holiday.manage", "Manage holidays", "Create and update company holidays.", True),
+    # Future HRMS capabilities remain registered but inactive.
+    ("hrms.activation.view", "View HRMS activation", "View HRMS setup and feature readiness.", False),
+    ("hrms.activation.manage", "Manage HRMS activation", "Configure and activate HRMS features.", False),
+    ("hrms.location.manage", "Manage locations", "Manage HRMS work locations.", False),
+    ("hrms.reporting.manage", "Manage reporting", "Manage employment reporting relationships.", False),
+    ("hrms.attendance.correction.approve", "Approve attendance corrections", "Approve in-scope attendance corrections.", False),
+    ("hrms.documents.view", "View employee documents", "View authorized employee documents.", False),
+    ("hrms.documents.manage", "Manage employee documents", "Manage employee document records.", False),
+    ("hrms.compensation.view", "View compensation", "View authorized compensation information.", False),
+    ("hrms.compensation.own.view", "View own compensation", "View the caller's own compensation information.", False),
+    ("hrms.compensation.manage", "Manage compensation", "Manage employee compensation.", False),
+    ("hrms.shift.view", "View shifts", "View advanced shift configuration.", False),
+    ("hrms.shift.manage", "Manage shifts", "Manage advanced shift configuration.", False),
+    ("hrms.payroll.view", "View payroll", "View authorized payroll data.", False),
+    ("hrms.payroll.manage", "Manage payroll", "Manage payroll settings.", False),
+    ("hrms.payroll.calculate", "Calculate payroll", "Calculate payroll runs.", False),
+    ("hrms.payroll.approve", "Approve payroll", "Approve submitted payroll runs.", False),
+    ("hrms.payroll.finalize", "Finalize payroll", "Finalize approved payroll runs.", False),
+    ("hrms.payroll.reverse", "Reverse payroll", "Reverse finalized payroll runs.", False),
+    ("hrms.payroll.payment_status", "Update payroll payment status", "Record payroll payment status.", False),
+    ("hrms.payroll.payslip.view", "View payslips", "View authorized payslips.", False),
+    ("hrms.payroll.payslip.own", "View own payslips", "View the caller's own finalized payslips.", False),
+    ("hrms.documents.sensitive.view", "View sensitive documents", "View sensitive identity documents.", False),
+    ("hrms.attendance.evidence.view", "View attendance evidence", "View sensitive attendance verification evidence.", False),
+)
+
+HRMS_PERMISSION_CATEGORY_BY_CODENAME = {
+    definition[0]: f"hrms_{definition[0].split('.')[1]}"
+    for definition in HRMS_PERMISSION_DEFINITIONS
+}
+
+HRMS_PERMISSION_CATEGORY_LABELS = {
+    "hrms_employee": "HRMS · Employee",
+    "hrms_department": "HRMS · Department",
+    "hrms_designation": "HRMS · Designation",
+    "hrms_attendance": "HRMS · Attendance",
+    "hrms_leave": "HRMS · Leave",
+    "hrms_holiday": "HRMS · Holidays",
+    "hrms_activation": "HRMS · Activation",
+    "hrms_location": "HRMS · Location",
+    "hrms_reporting": "HRMS · Reporting",
+    "hrms_documents": "HRMS · Documents",
+    "hrms_compensation": "HRMS · Compensation",
+    "hrms_shift": "HRMS · Shifts",
+    "hrms_payroll": "HRMS · Payroll",
+}
+
+
 COMPANY_PERMISSIONS = [
     ("company.view", "Read the company and workspace bootstrap.", None),
     ("company.update", "Update the company display name and timezone.", None),
@@ -82,8 +150,8 @@ COMPANY_PERMISSIONS = [
     ("people.create", "Create a person.", None),
     ("people.update", "Update a person.", None),
     ("people.deactivate", "Set a person inactive.", None),
-    ("departments.view", "List departments.", None),
-    ("departments.manage", "Create and update departments.", None),
+    ("hrms.department.view", "List HRMS departments.", "hrms"),
+    ("hrms.department.manage", "Create and update HRMS departments.", "hrms"),
     ("roles.view", "List roles and their permissions.", None),
     ("roles.manage", "Create roles, edit permissions, and assign roles.", None),
     ("modules.view", "View the module catalog and installation state.", None),
@@ -100,35 +168,11 @@ COMPANY_PERMISSIONS = [
     ("custom_entities.create", "Create custom entity records.", None),
     ("custom_entities.update", "Update custom entity records.", None),
     ("custom_entities.delete", "Archive custom entity records.", None),
-    ("hrms.leave.view", "Read leave policies and requests.", "hrms"),
-    ("hrms.leave.request", "Create a leave request for the caller's person.", "hrms"),
-    ("hrms.leave.decide", "Approve or reject leave requests.", "hrms"),
-    ("hrms.activation.view", "View HRMS setup and feature readiness.", "hrms"),
-    ("hrms.activation.manage", "Configure and activate HRMS features.", "hrms"),
-    ("hrms.employee.view", "View authorized employee records.", "hrms"),
-    ("hrms.employee.manage", "Create and update HRMS employment records.", "hrms"),
-    ("hrms.location.manage", "Manage HRMS work locations.", "hrms"),
-    ("hrms.reporting.manage", "Manage employment reporting relationships.", "hrms"),
-    ("hrms.attendance.view", "View authorized attendance records.", "hrms"),
-    ("hrms.attendance.check_in", "Record the caller's attendance check-in.", "hrms"),
-    ("hrms.attendance.check_out", "Record the caller's attendance check-out.", "hrms"),
-    ("hrms.attendance.manage", "Manage company attendance schedules and records.", "hrms"),
-    ("hrms.attendance.correction.approve", "Approve in-scope attendance corrections.", "hrms"),
-    ("hrms.documents.view", "View authorized employee documents.", "hrms"),
-    ("hrms.documents.manage", "Manage employee document records.", "hrms"),
-    ("hrms.compensation.view", "View authorized compensation information.", "hrms"),
-    ("hrms.compensation.own.view", "View the caller's own compensation information.", "hrms"),
-    ("hrms.compensation.manage", "Manage employee compensation.", "hrms"),
-    ("hrms.payroll.view", "View authorized payroll data.", "hrms"),
-    ("hrms.payroll.calculate", "Calculate payroll runs.", "hrms"),
-    ("hrms.payroll.approve", "Approve submitted payroll runs.", "hrms"),
-    ("hrms.payroll.finalize", "Finalize approved payroll runs.", "hrms"),
-    ("hrms.payroll.reverse", "Reverse finalized payroll runs.", "hrms"),
-    ("hrms.payroll.payment_status", "Record payroll payment status.", "hrms"),
-    ("hrms.payroll.payslip.view", "View authorized payslips.", "hrms"),
-    ("hrms.payroll.payslip.own", "View the caller's own finalized payslips.", "hrms"),
-    ("hrms.documents.sensitive.view", "View sensitive identity documents.", "hrms"),
-    ("hrms.attendance.evidence.view", "View sensitive attendance verification evidence.", "hrms"),
+    *[
+        (codename, description, "hrms")
+        for codename, _name, description, _is_active
+        in HRMS_PERMISSION_DEFINITIONS
+    ],
     ("parties.view", "View external parties.", None),
     ("parties.manage", "Create and update external parties.", None),
     ("projects.view", "View projects and tasks.", "projects"),
@@ -165,46 +209,41 @@ HR_MANAGER = (
     "people.create",
     "people.update",
     "people.deactivate",
-    "departments.view",
-    "departments.manage",
+    "hrms.department.view",
+    "hrms.department.manage",
     "hrms.leave.view",
     "hrms.leave.request",
     "hrms.leave.decide",
-    "hrms.activation.view",
-    "hrms.activation.manage",
     "hrms.employee.view",
     "hrms.employee.manage",
-    "hrms.location.manage",
-    "hrms.reporting.manage",
+    "hrms.designation.view",
+    "hrms.designation.manage",
     "hrms.attendance.view",
     "hrms.attendance.manage",
-    "hrms.attendance.correction.approve",
-    "hrms.documents.view",
-    "hrms.documents.manage",
+    "hrms.holiday.view",
+    "hrms.holiday.manage",
     "dashboards.view",
 )
 DEPARTMENT_MANAGER = (
     "company.view",
     "people.view",
     "people.update",
-    "departments.view",
+    "hrms.department.view",
     "hrms.leave.view",
     "hrms.leave.decide",
     "hrms.employee.view",
     "hrms.attendance.view",
-    "hrms.attendance.correction.approve",
     "dashboards.view",
 )
 EMPLOYEE = (
     "company.view",
     "people.view",
     "dashboards.view",
+    "hrms.attendance.view",
     "hrms.leave.view",
     "hrms.leave.request",
     "hrms.attendance.check_in",
     "hrms.attendance.check_out",
-    "hrms.compensation.own.view",
-    "hrms.payroll.payslip.own",
 )
 
 ROLE_TEMPLATES = [
@@ -218,7 +257,7 @@ ROLE_TEMPLATES = [
 NAV_CATALOG = [
     ("dashboard", "Dashboard", "company.view", None),
     ("users", "User Management", "membership.view", None),
-    ("organization", "Organization", "departments.view", None),
+    ("organization", "Organization", "hrms.department.view", "hrms"),
     ("roles", "Roles & Permissions", "roles.view", None),
     ("studio", "Dashboard Studio", "dashboards.manage", None),
     ("modules", "Module Management", "modules.view", None),
@@ -252,13 +291,25 @@ def get_permission_category(permission):
             permission.codename,
             "other",
         )
+    if permission.module_key == "hrms":
+        return HRMS_PERMISSION_CATEGORY_BY_CODENAME.get(
+            permission.codename,
+            "hrms",
+        )
+
     return permission.module_key
 
 
 def get_permission_category_label(permission):
     """Return the display label for a permission's presentation category."""
     category = get_permission_category(permission)
-    return CORE_PERMISSION_CATEGORIES.get(
+    metadata = {
+        **CORE_PERMISSION_CATEGORIES,
+        **HRMS_PERMISSION_CATEGORY_LABELS,
+    }.get(
         category,
         {"label": category.replace("_", " ").title()},
-    )["label"]
+    )
+    if isinstance(metadata, dict):
+        return metadata["label"]
+    return metadata

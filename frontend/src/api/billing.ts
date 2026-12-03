@@ -67,3 +67,13 @@ export async function cancelSubscription(
   return response.data;
 }
 
+export async function renewSubscription(
+  subscriptionId: number,
+): Promise<CreatePaymentOrderResponse> {
+  const response = await api.post<CreatePaymentOrderResponse>(
+    `/billing/subscriptions/${subscriptionId}/renew/`,
+    {},
+  );
+  return response.data;
+}
+

@@ -22,6 +22,7 @@ type EditableField =
   | "state"
   | "postal_code"
   | "country"
+  | "timezone"
   | "website";
 
 type CompanyErrors = Partial<Record<EditableField, string>>;
@@ -55,6 +56,7 @@ const editableFields: EditableField[] = [
   "state",
   "postal_code",
   "country",
+  "timezone",
   "website",
 ];
 
@@ -119,6 +121,16 @@ function validateCompanyForm(form: CompanyProfile): CompanyErrors {
 
   if (form.country !== "India") {
     errors.country = "Country must be India.";
+  }
+
+  if (!form.timezone.trim()) {
+    errors.timezone = "Timezone is required.";
+  } else {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: form.timezone }).format();
+    } catch {
+      errors.timezone = "Enter a valid IANA timezone identifier.";
+    }
   }
 
   const website = form.website.trim();
@@ -300,6 +312,7 @@ export default function CompanyDetailsPage() {
         state: form.state.trim(),
         postal_code: form.postal_code.trim(),
         country: "India",
+        timezone: form.timezone.trim(),
         website: form.website.trim(),
       });
 
@@ -558,6 +571,21 @@ export default function CompanyDetailsPage() {
               />
 
               {renderFieldError("country")}
+            </label>
+
+            <label className="company-details-field">
+              <span>Company timezone</span>
+              <input
+                type="text"
+                placeholder="Asia/Kolkata"
+                value={form.timezone}
+                readOnly={!canEdit}
+                onChange={(event) => updateField("timezone", event.target.value)}
+                onBlur={() => validateField("timezone")}
+                aria-invalid={Boolean(fieldErrors.timezone)}
+              />
+              <small>IANA identifier used for company-local dates.</small>
+              {renderFieldError("timezone")}
             </label>
 
             {/* Website */}

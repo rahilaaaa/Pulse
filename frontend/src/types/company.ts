@@ -11,6 +11,7 @@ export interface CompanyProfile {
   state: string;
   postal_code: string;
   country: string;
+  timezone: string;
   website: string;
   status: string;
   onboarding_completed: boolean;

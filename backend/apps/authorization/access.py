@@ -1,5 +1,6 @@
 
 from apps.memberships.models import MembershipRole, CompanyMembership
+from apps.authorization.models import Permission
 
 
 def get_company_permissions(*, user, company):
@@ -8,7 +9,19 @@ def get_company_permissions(*, user, company):
     membership in the specified company.
 
     Permissions from multiple roles are combined using union semantics.
+    Active owners receive every active company permission, including newly
+    registered plugin permissions. Module entitlement checks remain separate.
     """
+
+    if CompanyMembership.objects.filter(
+        user=user,
+        company=company,
+        status=CompanyMembership.Status.ACTIVE,
+        role=CompanyMembership.Role.OWNER,
+    ).exists():
+        return set(Permission.objects.filter(is_active=True).exclude(
+            codename__startswith="platform.",
+        ).values_list("codename", flat=True))
 
     permission_codenames = (
         MembershipRole.objects.filter(
