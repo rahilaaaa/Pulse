@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
+from django.http import Http404
 from django.db.models import Q
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
@@ -11,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
 
-from apps.authorization.access import has_company_permission
+from apps.authorization.access import has_company_permission, get_company_permissions
 from apps.memberships.models import CompanyMembership
 from apps.memberships.permissions.company_access import HasActiveCompany
 from apps.company_modules.permissions import HasInstalledModule
@@ -32,7 +33,7 @@ from .services import (
     attendance_date_for, check_in_employee, check_out_employee,
     correct_attendance, cancel_leave_request, decide_leave_request,
     get_leave_policy, link_employee_membership, submit_leave_request,
-    sync_leave_balance,
+    sync_leave_balance, authorized_employees, dashboard_leave_balances,
 )
 
 
@@ -49,12 +50,7 @@ class EmployeeCollectionView(HRMSMethodMixin, ListCreateAPIView):
         qs = Employee.objects.filter(company=self.request.company).select_related(
             "membership__user", "department", "designation", "reporting_manager"
         )
-        if has_company_permission(user=self.request.user, company=self.request.company, permission="hrms.employee.manage"):
-            return qs
-        membership = self.request.company_membership
-        return qs.filter(
-            membership=membership
-        ) | qs.filter(reporting_manager__membership=membership)
+        return qs.filter(pk__in=_employee_scope(self.request))
 
     def get_serializer_class(self):
         return EmployeeWriteSerializer if self.request.method == "POST" else EmployeeSerializer
@@ -83,10 +79,7 @@ class EmployeeDetailView(HRMSMethodMixin, RetrieveUpdateAPIView):
         qs = Employee.objects.filter(company=self.request.company).select_related(
             "membership__user", "department", "designation", "reporting_manager"
         )
-        if has_company_permission(user=self.request.user, company=self.request.company, permission="hrms.employee.manage"):
-            return qs
-        membership = self.request.company_membership
-        return qs.filter(membership=membership) | qs.filter(reporting_manager__membership=membership)
+        return qs.filter(pk__in=_employee_scope(self.request))
 
     def get_serializer_class(self):
         return EmployeeWriteSerializer if self.request.method == "PATCH" else EmployeeSerializer
@@ -230,10 +223,7 @@ class AttendanceCheckOutView(AttendanceSelfMixin, APIView):
 
 def _attendance_scope(request):
     qs = AttendanceRecord.objects.filter(company=request.company).select_related("employee", "employee__department")
-    if has_company_permission(user=request.user, company=request.company, permission="hrms.attendance.manage"):
-        return qs
-    membership = request.company_membership
-    return qs.filter(employee__membership=membership) | qs.filter(employee__reporting_manager__membership=membership)
+    return qs.filter(employee__in=_employee_scope(request, attendance=True))
 
 
 def _parse_date_filter(value, field_name):
@@ -330,7 +320,7 @@ class AttendanceSummaryView(HRMSMethodMixin, APIView):
             "incomplete": qs.filter(status=AttendanceRecord.Status.INCOMPLETE).values("employee_id").distinct().count(),
             "absent": None,
             "absent_available": False,
-            "total_active_employees": Employee.objects.filter(company=request.company, employment_status=Employee.EmploymentStatus.ACTIVE).count(),
+            "total_active_employees": _employee_scope(request, attendance=True).filter(employment_status=Employee.EmploymentStatus.ACTIVE).count(),
         })
 
 
@@ -381,12 +371,14 @@ def _current_leave_year(company):
     return leave_year_for(company=company, target_date=attendance_date_for(company, timezone.now()))
 
 
+def _employee_scope(request, *, attendance=False, include_self=True):
+    return authorized_employees(company=request.company, membership=request.company_membership,
+        permissions=get_company_permissions(user=request.user, company=request.company),
+        attendance=attendance, include_self=include_self)
+
+
 def _leave_balance_queryset(request):
-    qs = LeaveBalance.objects.filter(company=request.company).select_related("employee", "leave_type")
-    if has_company_permission(user=request.user, company=request.company, permission="hrms.leave.manage") or has_company_permission(user=request.user, company=request.company, permission="hrms.leave.decide"):
-        return qs
-    membership = request.company_membership
-    return qs.filter(employee__membership=membership) | qs.filter(employee__reporting_manager__membership=membership)
+    return LeaveBalance.objects.filter(company=request.company, employee__in=_employee_scope(request)).select_related("employee", "leave_type")
 
 
 class LeaveBalanceListView(HRMSMethodMixin, ListAPIView):
@@ -401,10 +393,7 @@ class LeaveBalanceListView(HRMSMethodMixin, ListAPIView):
             qs = qs.filter(employee_id=employee_id)
         # Ensure current balances exist without resetting historical allocations.
         active_types = LeaveType.objects.filter(company=self.request.company, is_active=True)
-        employees = Employee.objects.filter(company=self.request.company, employment_status=Employee.EmploymentStatus.ACTIVE)
-        if not (has_company_permission(user=self.request.user, company=self.request.company, permission="hrms.leave.manage") or has_company_permission(user=self.request.user, company=self.request.company, permission="hrms.leave.decide")):
-            membership = self.request.company_membership
-            employees = employees.filter(Q(membership=membership) | Q(reporting_manager__membership=membership))
+        employees = _employee_scope(self.request).filter(employment_status=Employee.EmploymentStatus.ACTIVE)
         if employee_id:
             employees = employees.filter(pk=employee_id)
         for employee in employees:
@@ -424,19 +413,18 @@ class LeaveBalanceMeView(LeaveBalanceListView):
 
 def _leave_request_scope(request):
     qs = LeaveRequest.objects.filter(company=request.company).select_related("employee", "employee__department", "leave_type", "decided_by").prefetch_related("history")
-    broad = has_company_permission(user=request.user, company=request.company, permission="hrms.leave.manage") or has_company_permission(user=request.user, company=request.company, permission="hrms.leave.decide")
-    if broad:
-        return qs
-    membership = request.company_membership
-    return qs.filter(employee__membership=membership) | qs.filter(employee__reporting_manager__membership=membership)
+    return qs.filter(employee__in=_employee_scope(request))
 
 
 class LeaveRequestListView(HRMSMethodMixin, ListCreateAPIView):
+    pagination_class = AttendancePagination
     permission_map = {"GET": "hrms.leave.view", "POST": "hrms.leave.request"}
     serializer_class = LeaveRequestSerializer
 
     def get_queryset(self):
         qs = _leave_request_scope(self.request)
+        if self.request.query_params.get("self") == "true":
+            qs = qs.filter(employee__membership=self.request.company_membership)
         status_filter = self.request.query_params.get("status")
         if status_filter:
             qs = qs.filter(status=status_filter)
@@ -482,6 +470,8 @@ class LeaveDecisionView(HRMSMethodMixin, APIView):
     permission_map = {"POST": "hrms.leave.decide"}
 
     def post(self, request, pk, action):
+        if action not in {"approve", "reject"}:
+            raise Http404("Unknown leave action.")
         serializer = LeaveDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -490,7 +480,7 @@ class LeaveDecisionView(HRMSMethodMixin, APIView):
                 approve=action == "approve", **serializer.validated_data,
             )
         except LeaveRequest.DoesNotExist:
-            raise get_object_or_404(LeaveRequest, pk=pk, company=request.company)
+            raise Http404("Leave request not found.")
         except DjangoValidationError as exc:
             return Response(exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(LeaveRequestSerializer(leave_request).data)
@@ -504,7 +494,7 @@ class LeaveCancelView(HRMSMethodMixin, APIView):
         try:
             leave_request = cancel_leave_request(request_id=pk, company=request.company, actor=request.user, can_cancel_approved=can_cancel_approved)
         except LeaveRequest.DoesNotExist:
-            raise get_object_or_404(LeaveRequest, pk=pk, company=request.company)
+            raise Http404("Leave request not found.")
         except DjangoValidationError as exc:
             return Response(exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(LeaveRequestSerializer(leave_request).data)
@@ -519,93 +509,65 @@ class HRMSDashboardView(APIView):
     def get(self, request):
         company = request.company
         membership = request.company_membership
-        today = attendance_date_for(company, timezone.now())
-        permissions = {
-            name: has_company_permission(user=request.user, company=company, permission=name)
-            for name in (
-                "hrms.employee.view", "hrms.employee.manage",
-                "hrms.attendance.view", "hrms.attendance.manage",
-                "hrms.leave.view", "hrms.leave.decide", "hrms.leave.manage",
-                "hrms.holiday.view",
-            )
-        }
-        employee = None
-        if permissions["hrms.employee.view"]:
-            employee = Employee.objects.filter(
-                company=company, membership=membership,
-                employment_status=Employee.EmploymentStatus.ACTIVE,
-            ).select_related("department", "designation").first()
-
+        now = timezone.now()
+        today = attendance_date_for(company, now)
+        permissions = get_company_permissions(user=request.user, company=company)
+        employee = Employee.objects.filter(company=company, membership=membership,
+            employment_status=Employee.EmploymentStatus.ACTIVE).select_related("department", "designation").first()
         widgets = {}
-        if employee is not None:
+        if employee is not None and "hrms.employee.view" in permissions:
             widgets["profile"] = {
-                "id": employee.id,
-                "employee_number": employee.employee_number,
+                "id": employee.id, "employee_number": employee.employee_number,
                 "name": f"{employee.first_name} {employee.last_name}".strip(),
                 "department": employee.department.name if employee.department else None,
                 "designation": employee.designation.name if employee.designation else None,
-                "joining_date": employee.joining_date,
-                "employment_status": employee.employment_status,
+                "joining_date": employee.joining_date, "employment_status": employee.employment_status,
             }
-
-        if permissions["hrms.attendance.view"] and employee is not None:
-            today_record = AttendanceRecord.objects.filter(
-                company=company, employee=employee, attendance_date=today,
-            ).order_by("-check_in_at").first()
-            attendance_widget = {
-                "date": today,
-                "record": AttendanceSerializer(today_record).data if today_record else None,
+        if employee is not None and "hrms.attendance.view" in permissions:
+            records = AttendanceRecord.objects.filter(company=company, employee=employee).select_related("employee")
+            current = records.filter(check_out_at__isnull=True).first()
+            today_records = list(records.filter(attendance_date=today))
+            latest = today_records[0] if today_records else None
+            widgets["attendance"] = {
+                "date": today, "record": AttendanceSerializer(current or latest).data if current or latest else None,
+                "worked_duration_seconds": sum(r.worked_duration_seconds or 0 for r in today_records),
+                "can_check_in": current is None and "hrms.attendance.check_in" in permissions,
+                "can_check_out": current is not None and "hrms.attendance.check_out" in permissions,
             }
-            if permissions["hrms.attendance.manage"]:
-                company_records = AttendanceRecord.objects.filter(company=company, attendance_date=today)
-                attendance_widget["company_summary"] = {
-                    "present": company_records.filter(status=AttendanceRecord.Status.PRESENT).values("employee_id").distinct().count(),
-                    "incomplete": company_records.filter(status=AttendanceRecord.Status.INCOMPLETE).values("employee_id").distinct().count(),
-                    "total_active_employees": Employee.objects.filter(company=company, employment_status=Employee.EmploymentStatus.ACTIVE).count(),
-                }
-            widgets["attendance"] = attendance_widget
-
-        if permissions["hrms.leave.view"] and employee is not None:
-            leave_year = _current_leave_year(company)
-            for leave_type in LeaveType.objects.filter(company=company, is_active=True):
-                sync_leave_balance(company=company, employee=employee, leave_type=leave_type, leave_year=leave_year)
-            balances = LeaveBalance.objects.filter(
-                company=company, employee=employee, leave_year=leave_year,
-            ).select_related("leave_type")
-            requests = LeaveRequest.objects.filter(
-                company=company, employee=employee,
-            ).select_related("leave_type")[:5]
-            widgets["leave"] = {
-                "balances": LeaveBalanceSerializer(balances, many=True).data,
+        if employee is not None and "hrms.leave.view" in permissions:
+            requests = LeaveRequest.objects.filter(company=company, employee=employee).select_related("employee", "leave_type").prefetch_related("history")[:5]
+            widgets["leave"] = {"balances": dashboard_leave_balances(company=company, employee=employee, today=today),
                 "recent_requests": LeaveRequestSerializer(requests, many=True).data,
-            }
-            if permissions["hrms.leave.decide"] or permissions["hrms.leave.manage"]:
-                widgets["leave"]["pending_company_requests"] = LeaveRequest.objects.filter(
-                    company=company, status=LeaveRequest.Status.PENDING,
-                ).count()
+                "can_request": "hrms.leave.request" in permissions}
+        if "hrms.holiday.view" in permissions:
+            widgets["holidays"] = list(CompanyHoliday.objects.filter(company=company, date__gte=today).order_by("date", "name").values("id", "date", "name")[:5])
 
-        if permissions["hrms.holiday.view"]:
-            widgets["holidays"] = list(
-                CompanyHoliday.objects.filter(
-                    company=company, date__gte=today,
-                ).order_by("date", "name").values("id", "date", "name")[:5]
-            )
-
-        if permissions["hrms.employee.manage"]:
-            widgets["hr"] = {
-                "total_active_employees": Employee.objects.filter(
-                    company=company, employment_status=Employee.EmploymentStatus.ACTIVE,
-                ).count(),
-            }
-        if permissions["hrms.leave.decide"] or permissions["hrms.leave.manage"]:
-            widgets.setdefault("hr", {})["pending_leave_requests"] = LeaveRequest.objects.filter(
-                company=company, status=LeaveRequest.Status.PENDING,
-            ).count()
-        if permissions["hrms.attendance.manage"]:
-            company_records = AttendanceRecord.objects.filter(company=company, attendance_date=today)
-            widgets.setdefault("hr", {}).update({
-                "present_employees": company_records.filter(status=AttendanceRecord.Status.PRESENT).values("employee_id").distinct().count(),
-                "incomplete_attendance": company_records.filter(status=AttendanceRecord.Status.INCOMPLETE).values("employee_id").distinct().count(),
-            })
-
-        return Response({"date": today, "timezone": company.timezone, "widgets": widgets})
+        # Company scope is selected per capability; a user may receive both sections.
+        direct_reports = Employee.objects.filter(company=company, reporting_manager__company=company,
+            reporting_manager__membership=membership)
+        has_reports = direct_reports.exists()
+        active = Employee.objects.filter(company=company, employment_status=Employee.EmploymentStatus.ACTIVE, joining_date__lte=today)
+        def section(broad):
+            return widgets.setdefault("hr" if broad else "team", {})
+        if "hrms.employee.view" in permissions:
+            broad = "hrms.employee.manage" in permissions
+            if broad or has_reports:
+                section(broad)["total_active_employees"] = (active if broad else active.filter(pk__in=direct_reports)).count()
+        if "hrms.attendance.view" in permissions:
+            broad = "hrms.attendance.manage" in permissions
+            if broad or has_reports:
+                employees = active if broad else active.filter(pk__in=direct_reports)
+                records = AttendanceRecord.objects.filter(company=company, employee__in=employees, attendance_date=today)
+                section(broad).update({
+                    "present_employees": records.values("employee_id").distinct().count(),
+                    "incomplete_attendance": records.filter(check_out_at__isnull=True).values("employee_id").distinct().count(),
+                })
+        if "hrms.leave.view" in permissions:
+            broad = "hrms.employee.manage" in permissions
+            if broad or has_reports:
+                employees = Employee.objects.filter(company=company) if broad else direct_reports
+                requests = LeaveRequest.objects.filter(company=company, employee__in=employees)
+                section(broad)["pending_leave_requests"] = requests.filter(status=LeaveRequest.Status.PENDING).count()
+                if "hrms.leave.decide" in permissions:
+                    section(broad)["pending_leave_approvals"] = requests.filter(status=LeaveRequest.Status.PENDING).exclude(employee__membership=membership).count()
+        return Response({"company_id": company.pk, "date": today, "timezone": company.timezone, "widgets": widgets})

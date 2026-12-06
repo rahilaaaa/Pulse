@@ -1,18 +1,68 @@
 from django.core.exceptions import ValidationError
 from datetime import date, datetime, timedelta
+import calendar
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.memberships.models import CompanyMembership
+from apps.authorization.access import get_company_permissions
 
 from .models import (
     AttendanceCorrection, AttendanceRecord, CompanyHoliday, Department,
     Designation, Employee, LeaveBalance, LeavePolicy, LeaveRequest,
     LeaveRequestHistory, LeaveType,
 )
+
+
+def authorized_employees(*, company, membership, permissions, attendance=False, include_self=True):
+    """Existing permission-based scope: company managers, otherwise self/reports.
+
+    Leave settings/decision permissions never widen the employee set.
+    """
+    qs = Employee.objects.filter(company=company)
+    if membership.company_id != company.pk or membership.status != CompanyMembership.Status.ACTIVE:
+        return qs.none()
+    broad_permission = "hrms.attendance.manage" if attendance else "hrms.employee.manage"
+    if broad_permission in permissions:
+        return qs
+    manager = Employee.objects.filter(company=company, membership=membership).values("pk")
+    scope = Q(reporting_manager_id__in=manager)
+    if include_self:
+        scope |= Q(membership=membership)
+    return qs.filter(scope)
+
+
+def actor_employee_scope(*, company, actor, permission):
+    """Enforce mutation permission and scope even for direct service callers."""
+    membership = CompanyMembership.objects.filter(company=company, user=actor, status=CompanyMembership.Status.ACTIVE).first()
+    permissions = get_company_permissions(user=actor, company=company)
+    if membership is None or permission not in permissions or company.status != "active":
+        return Employee.objects.none()
+    return authorized_employees(company=company, membership=membership, permissions=permissions)
+
+
+def dashboard_leave_balances(*, company, employee, today):
+    """Project current balances without creating policies or balance rows."""
+    policy = LeavePolicy.objects.filter(company=company).first() or LeavePolicy(company=company)
+    # Clamp Feb 29 to Feb 28 in non-leap years, including legacy policies.
+    start = date(today.year, policy.leave_year_start_month, min(policy.leave_year_start_day, calendar.monthrange(today.year, policy.leave_year_start_month)[1]))
+    year = today.year if today >= start else today.year - 1
+    existing = {b.leave_type_id: b for b in LeaveBalance.objects.filter(company=company, employee=employee, leave_year=year)}
+    start = date(year, policy.leave_year_start_month, min(policy.leave_year_start_day, calendar.monthrange(year, policy.leave_year_start_month)[1]))
+    end = date(year + 1, policy.leave_year_start_month, min(policy.leave_year_start_day, calendar.monthrange(year + 1, policy.leave_year_start_month)[1]))
+    totals = {(r["leave_type_id"], r["status"]): r["days"] for r in LeaveRequest.objects.filter(company=company, employee=employee, start_date__gte=start, start_date__lt=end).values("leave_type_id", "status").annotate(days=Sum("duration"))}
+    result = []
+    for kind in LeaveType.objects.filter(company=company, is_active=True):
+        balance = existing.get(kind.pk)
+        allocated = balance.allocated_days if balance else kind.annual_allocation
+        approved = totals.get((kind.pk, LeaveRequest.Status.APPROVED), Decimal("0"))
+        pending = totals.get((kind.pk, LeaveRequest.Status.PENDING), Decimal("0"))
+        result.append({"id": balance.pk if balance else None, "leave_type": kind.pk, "leave_type_name": kind.name, "leave_year": year, "allocated_days": str(allocated), "used_days": str(approved), "pending_days": str(pending), "available_days": str(allocated - approved - pending)})
+    return result
 
 
 def company_timezone(company):
@@ -305,7 +355,8 @@ def submit_leave_request(*, company, employee, leave_type, start_date, end_date,
 
 @transaction.atomic
 def decide_leave_request(*, request_id, company, actor, approve, comment=""):
-    request = LeaveRequest.objects.select_for_update().select_related("employee", "leave_type").get(pk=request_id, company=company)
+    employees = actor_employee_scope(company=company, actor=actor, permission="hrms.leave.decide")
+    request = LeaveRequest.objects.select_for_update().select_related("employee", "leave_type").get(pk=request_id, company=company, employee__in=employees)
     if request.status != LeaveRequest.Status.PENDING:
         raise ValidationError({"status": "Only pending leave requests can be decided."})
     actor_membership_id = CompanyMembership.objects.filter(company=company, user=actor).values_list("id", flat=True).first()
@@ -336,7 +387,7 @@ def cancel_leave_request(*, request_id, company, actor, can_cancel_approved=Fals
     is_owner = request.employee.membership_id and request.employee.membership.user_id == actor.id
     if request.status == LeaveRequest.Status.PENDING and not is_owner:
         raise ValidationError({"request": "Only the employee can cancel this request."})
-    if request.status == LeaveRequest.Status.APPROVED and not can_cancel_approved:
+    if request.status == LeaveRequest.Status.APPROVED and not (can_cancel_approved and actor_employee_scope(company=company, actor=actor, permission="hrms.leave.manage").filter(pk=request.employee_id).exists()):
         raise ValidationError({"request": "Approved leave requires authorized cancellation."})
     if request.status not in {LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED}:
         raise ValidationError({"status": "This leave request is already decided or cancelled."})

@@ -1,7 +1,8 @@
 
 from rest_framework import status
 from rest_framework.test import APITestCase
-from rest_framework_simplejwt.tokens import RefreshToken
+from django.conf import settings
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
 from apps.authorization.models import (
@@ -214,6 +215,12 @@ class CompanyMembershipAPITests(APITestCase):
 
     def company_context_url(self):
         return "/api/memberships/company-context/"
+
+    def select_company_url(self):
+        return "/api/memberships/select-company/"
+
+    def refresh_token_url(self):
+        return "/api/accounts/token/refresh/"
 
     def patch_member(self, membership, data):
         return self.client.patch(
@@ -742,6 +749,39 @@ class CompanyMembershipAPITests(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_select_company_returns_token_scoped_to_selected_company(self):
+        refresh = RefreshToken.for_user(self.member_user)
+        self.client.cookies[settings.REFRESH_COOKIE_NAME] = str(refresh)
+        self.client.force_authenticate(user=self.member_user)
+
+        response = self.client.post(
+            self.select_company_url(),
+            {"company_id": self.company.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            AccessToken(response.data["access"])["company_id"],
+            self.company.pk,
+        )
+
+    def test_refresh_with_selected_company_returns_company_scoped_token(self):
+        refresh = RefreshToken.for_user(self.member_user)
+        self.client.cookies[settings.REFRESH_COOKIE_NAME] = str(refresh)
+
+        response = self.client.post(
+            self.refresh_token_url(),
+            {"company_id": self.company.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            AccessToken(response.data["access"])["company_id"],
+            self.company.pk,
         )
 
 

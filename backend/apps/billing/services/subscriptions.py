@@ -87,7 +87,10 @@ def create_pending_subscription(
         .filter(
             company=company,
             module=module,
-            status=CompanyModuleSubscription.Status.ACTIVE,
+            status__in=[
+                CompanyModuleSubscription.Status.ACTIVE,
+                CompanyModuleSubscription.Status.CANCELLED,
+            ],
         )
         .exists()
     )
@@ -220,7 +223,10 @@ def expire_due_subscriptions(now=None):
         CompanyModuleSubscription.objects
         .select_for_update()
         .filter(
-            status=CompanyModuleSubscription.Status.ACTIVE,
+            status__in=[
+                CompanyModuleSubscription.Status.ACTIVE,
+                CompanyModuleSubscription.Status.CANCELLED,
+            ],
             expires_at__lte=now,
         )
     )

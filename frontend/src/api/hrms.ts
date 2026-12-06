@@ -1,5 +1,5 @@
 import api from "./axios";
-import type { AttendancePage, AttendanceRecord, AttendanceSummary, EligibleMembership, HrmsDashboard, HrmsEmployee, HrmsLookup, LeaveBalance, LeaveRequest, LeaveType } from "../types/hrms";
+import type { AttendancePage, AttendanceRecord, AttendanceSummary, CompanyHoliday, EligibleMembership, HrmsDashboard, HrmsEmployee, HrmsLookup, LeaveBalance, LeaveRequest, LeaveType } from "../types/hrms";
 
 export const getEmployees = async () => (await api.get<HrmsEmployee[]>("/plugins/hrms/employees/")).data;
 export const getEmployee = async (id: number) => (await api.get<HrmsEmployee>(`/plugins/hrms/employees/${id}/`)).data;
@@ -23,5 +23,7 @@ export const createLeaveRequest = async (payload: Record<string, unknown>) => (a
 export const decideLeaveRequest = async (id: number, action: "approve" | "reject", comment?: string) => (await api.post<LeaveRequest>(`/plugins/hrms/leave/requests/${id}/${action}/`, { comment: comment || "" })).data;
 export const cancelLeaveRequest = async (id: number) => (await api.post<LeaveRequest>(`/plugins/hrms/leave/requests/${id}/cancel/`, {})).data;
 export const createLeaveType = async (payload: Record<string, unknown>) => (await api.post<LeaveType>("/plugins/hrms/leave/types/", payload)).data;
+export const updateLeaveType = async (id: number, payload: Record<string, unknown>) => (await api.patch<LeaveType>(`/plugins/hrms/leave/types/${id}/`, payload)).data;
 export const createHoliday = async (payload: Record<string, unknown>) => (await api.post("/plugins/hrms/holidays/", payload)).data;
-export const getHrmsDashboard = async () => (await api.get<HrmsDashboard>("/plugins/hrms/dashboard/")).data;
+export const getHolidays = async () => (await api.get<CompanyHoliday[]>("/plugins/hrms/holidays/")).data;
+export const getHrmsDashboard = async (signal?: AbortSignal) => (await api.get<HrmsDashboard>("/plugins/hrms/dashboard/", { signal })).data;

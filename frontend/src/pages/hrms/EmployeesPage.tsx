@@ -30,10 +30,26 @@ export default function EmployeesPage() {
     event.preventDefault(); setError("");
     const data = new FormData(event.currentTarget);
     const membership = String(data.get("membership_id") || "");
+    const employeeNumber = String(data.get("employee_number") || "").trim();
+    if (membership && employees.some((employee) => String(employee.membership_id) === membership)) {
+      setError("This company user is already linked to an employee.");
+      return;
+    }
+    if (employees.some((employee) => employee.employee_number === employeeNumber)) {
+      setError("An employee with this number already exists.");
+      return;
+    }
     try {
-      await createEmployee({ employee_number: data.get("employee_number"), first_name: firstName, last_name: lastName, joining_date: data.get("joining_date"), department_id: Number(data.get("department_id")) || null, designation_id: Number(data.get("designation_id")) || null, reporting_manager_id: Number(data.get("reporting_manager_id")) || null, membership_id: membership ? Number(membership) : null });
-      setOpen(false); event.currentTarget.reset(); setMembershipId(""); setFirstName(""); setLastName(""); await load();
-    } catch { setError("Unable to save employee. Check the entered details."); }
+      await createEmployee({ employee_number: employeeNumber, first_name: firstName, last_name: lastName, joining_date: data.get("joining_date"), department_id: Number(data.get("department_id")) || null, designation_id: Number(data.get("designation_id")) || null, reporting_manager_id: Number(data.get("reporting_manager_id")) || null, membership_id: membership ? Number(membership) : null });
+      setOpen(false); event.currentTarget.reset(); setMembershipId(""); setFirstName(""); setLastName("");
+      try { await load(); } catch { setError("Employee was saved, but the employee list could not be refreshed."); }
+    } catch (caught) {
+      const responseData = (caught as { response?: { data?: unknown } }).response?.data;
+      if (responseData && typeof responseData === "object") {
+        const detail = Object.entries(responseData as Record<string, unknown>).map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(", ") : String(value)}`).join(" ");
+        setError(detail || "Unable to save employee. Check the entered details.");
+      } else setError("Unable to save employee. Check the entered details.");
+    }
   };
 
   return <section className="hrms-page">

@@ -12,6 +12,20 @@ class SubscriptionConfigurationError(Exception):
     """Raised when a paid module has incomplete billing configuration."""
 
 
+def _subscription_is_valid(subscription, now):
+    """A cancelled subscription remains valid until its paid period ends."""
+    return (
+        subscription.status in {
+            CompanyModuleSubscription.Status.ACTIVE,
+            CompanyModuleSubscription.Status.CANCELLED,
+        }
+        and subscription.starts_at is not None
+        and subscription.expires_at is not None
+        and subscription.starts_at <= now
+        and subscription.expires_at > now
+    )
+
+
 def module_requires_subscription(module):
     """
     Determine whether a module requires a subscription.
@@ -29,7 +43,10 @@ def has_active_subscription(company, module):
     return CompanyModuleSubscription.objects.filter(
         company=company,
         module=module,
-        status=CompanyModuleSubscription.Status.ACTIVE,
+        status__in=[
+            CompanyModuleSubscription.Status.ACTIVE,
+            CompanyModuleSubscription.Status.CANCELLED,
+        ],
         starts_at__lte=now,
         expires_at__gt=now,
     ).exists()
@@ -43,11 +60,7 @@ def ensure_module_entitlement(company, module, installation=None, subscription=N
         if (
             subscription.company_id != company.id
             or subscription.module_id != module.id
-            or subscription.status != CompanyModuleSubscription.Status.ACTIVE
-            or not subscription.starts_at
-            or not subscription.expires_at
-            or subscription.starts_at > now
-            or subscription.expires_at <= now
+            or not _subscription_is_valid(subscription, now)
         ):
             raise SubscriptionRequiredError(
                 f"An active subscription is required to use {module.name}."
@@ -66,7 +79,10 @@ def ensure_module_entitlement(company, module, installation=None, subscription=N
             id=installation.entitlement_subscription_id,
             company=company,
             module=module,
-            status=CompanyModuleSubscription.Status.ACTIVE,
+            status__in=[
+                CompanyModuleSubscription.Status.ACTIVE,
+                CompanyModuleSubscription.Status.CANCELLED,
+            ],
             starts_at__lte=now,
             expires_at__gt=now,
         ).exists():

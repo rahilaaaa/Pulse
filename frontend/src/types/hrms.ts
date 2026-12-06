@@ -21,9 +21,12 @@ export interface AttendanceRecord { id: number; employee: number; employee_name:
 export interface AttendancePage { count: number; next: string | null; previous: string | null; results: AttendanceRecord[]; }
 export interface AttendanceSummary { date: string; present: number; incomplete: number; absent: number | null; absent_available: boolean; total_active_employees: number; }
 export interface LeaveType { id: number; name: string; description: string; is_paid: boolean; annual_allocation: string; requires_approval: boolean; allow_negative_balance: boolean; is_active: boolean; }
+export interface CompanyHoliday { id: number; date: string; name: string; is_active?: boolean; }
 export interface LeaveBalance { id: number; leave_type: number; leave_type_name: string; leave_year: number; allocated_days: string; used_days: string; pending_days: string; available_days: string; }
 export interface LeaveRequest { id: number; employee: number; employee_name: string; leave_type: number; leave_type_name: string; start_date: string; end_date: string; duration: string; is_half_day: boolean; half_day_period: string; reason: string; status: "pending" | "approved" | "rejected" | "cancelled"; decision_comment: string; }
+export interface HrmsSummary { total_active_employees?: number; present_employees?: number; incomplete_attendance?: number; pending_leave_requests?: number; pending_leave_approvals?: number; }
 export interface HrmsDashboard {
+  company_id: number;
   date: string;
   timezone: string;
   widgets: {
@@ -39,10 +42,13 @@ export interface HrmsDashboard {
     attendance?: {
       date: string;
       record: AttendanceRecord | null;
-      company_summary?: { present: number; incomplete: number; total_active_employees: number };
+      worked_duration_seconds: number;
+      can_check_in: boolean;
+      can_check_out: boolean;
     };
-    leave?: { balances: LeaveBalance[]; recent_requests: LeaveRequest[]; pending_company_requests?: number };
+    leave?: { balances: Array<Omit<LeaveBalance, "id"> & { id: number | null }>; recent_requests: LeaveRequest[]; can_request: boolean };
     holidays?: Array<{ id: number; date: string; name: string }>;
-    hr?: { total_active_employees?: number; present_employees?: number; incomplete_attendance?: number; pending_leave_requests?: number };
+    hr?: HrmsSummary;
+    team?: HrmsSummary;
   };
 }
