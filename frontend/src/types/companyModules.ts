@@ -24,6 +24,10 @@ export interface AvailableModule {
   // Global platform lifecycle
   status: ModuleLifecycleStatus;
   is_registered: boolean;
+  requires_subscription: boolean;
+  monthly_price: string | null;
+  yearly_price: string | null;
+  currency: string | null;
 
   // Company-specific state
   installation_status: ModuleInstallationStatus;

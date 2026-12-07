@@ -27,6 +27,11 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    requires_subscription = serializers.BooleanField(
+        source="module.requires_subscription",
+        read_only=True,
+    )
+
     class Meta:
         model = ModuleSubscriptionPrice
         fields = [
@@ -34,6 +39,7 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
             "module_key",
             "module_name",
             "module_status",
+            "requires_subscription",
             "monthly_price",
             "yearly_price",
             "currency",
@@ -45,6 +51,7 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
             "module_key",
             "module_name",
             "module_status",
+            "requires_subscription",
             "currency",
             "created_at",
             "updated_at",
@@ -52,17 +59,36 @@ class ModuleSubscriptionPriceSerializer(serializers.ModelSerializer):
 
 
 class UpdateModuleSubscriptionPriceSerializer(serializers.Serializer):
+    requires_subscription = serializers.BooleanField()
+
     monthly_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=0,
+        required=False,
+        allow_null=True,
     )
 
     yearly_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=0,
+        required=False,
+        allow_null=True,
     )
+
+    def validate(self, attrs):
+        if attrs["requires_subscription"]:
+            if attrs.get("monthly_price") is None:
+                raise serializers.ValidationError({
+                    "monthly_price": "Monthly price is required for paid modules."
+                })
+            if attrs.get("yearly_price") is None:
+                raise serializers.ValidationError({
+                    "yearly_price": "Yearly price is required for paid modules."
+                })
+
+        return attrs
 
 
 # --------------------------------------------------
@@ -83,6 +109,13 @@ class CreateSubscriptionSerializer(serializers.Serializer):
 
 class CreatePaymentOrderSerializer(serializers.Serializer):
     subscription_id = serializers.IntegerField(min_value=1)
+
+
+class CreateRenewalSerializer(serializers.Serializer):
+    billing_cycle = serializers.ChoiceField(
+        choices=CompanyModuleSubscription.BillingCycle.choices,
+        required=False,
+    )
 
 
 # --------------------------------------------------

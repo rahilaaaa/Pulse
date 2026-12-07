@@ -1,16 +1,15 @@
-
 from django.db import transaction
+from decimal import Decimal
 
-from apps.billing.models import ModuleSubscriptionPrice
+from apps.billing.models import (
+    CompanyModuleSubscription,
+    ModuleSubscriptionPrice,
+    SubscriptionPayment,
+)
 from apps.plugin_manager.models import ModuleCatalog
 
 
 def get_module_subscription_pricing():
-    """
-    Return all catalog modules with their configured pricing.
-    Modules without prices are included with null pricing.
-    """
-
     modules = (
         ModuleCatalog.objects
         .select_related("subscription_price")
@@ -26,12 +25,9 @@ def get_module_subscription_pricing():
             "module_key": module.key,
             "module_name": module.name,
             "module_status": module.status,
-            "monthly_price": (
-                price.monthly_price if price else None
-            ),
-            "yearly_price": (
-                price.yearly_price if price else None
-            ),
+            "requires_subscription": module.requires_subscription,
+            "monthly_price": price.monthly_price if price else None,
+            "yearly_price": price.yearly_price if price else None,
             "currency": price.currency if price else "INR",
         })
 
@@ -41,6 +37,7 @@ def get_module_subscription_pricing():
 @transaction.atomic
 def update_module_subscription_pricing(
     module_key,
+    requires_subscription,
     monthly_price,
     yearly_price,
     user=None,
@@ -53,17 +50,77 @@ def update_module_subscription_pricing(
     )
 
     if module is None:
-        raise ModuleCatalog.DoesNotExist(
-            "Module not found."
-        )
+        raise ModuleCatalog.DoesNotExist("Module not found.")
 
-    price, _ = ModuleSubscriptionPrice.objects.update_or_create(
-        module=module,
-        defaults={
-            "monthly_price": monthly_price,
-            "yearly_price": yearly_price,
-            "currency": ModuleSubscriptionPrice.Currency.INR,
-        },
-    )
+    module.requires_subscription = requires_subscription
+    module.save(update_fields=["requires_subscription", "updated_at"])
+
+    price = ModuleSubscriptionPrice.objects.filter(module=module).first()
+
+    # Pricing mode is authoritative. When a module is made free, preserve the
+    # last configured prices for historical/audit purposes and for a future
+    # return to Paid; access and checkout use requires_subscription only.
+    if price is None:
+        price = ModuleSubscriptionPrice.objects.create(
+            module=module,
+            monthly_price=(monthly_price if monthly_price is not None else Decimal("0")),
+            yearly_price=(yearly_price if yearly_price is not None else Decimal("0")),
+            currency=ModuleSubscriptionPrice.Currency.INR,
+        )
+    elif requires_subscription:
+        price.monthly_price = monthly_price
+        price.yearly_price = yearly_price
+        price.currency = ModuleSubscriptionPrice.Currency.INR
+        price.save(update_fields=["monthly_price", "yearly_price", "currency", "updated_at"])
 
     return price
+
+
+def _latest_payment_for_subscription(subscription):
+    return subscription.payments.order_by("-created_at").first()
+
+
+def get_platform_admin_billing_overview():
+    pricing = get_module_subscription_pricing()
+    subscriptions = (
+        CompanyModuleSubscription.objects
+        .select_related("company", "module")
+        .prefetch_related("payments")
+        .order_by("company__name", "module__name", "-created_at")
+    )
+
+    # Keep the admin summary concise: one current/latest subscription per
+    # company and module, while retaining historical records in the database.
+    latest_by_company_module = {}
+    for subscription in subscriptions:
+        key = (subscription.company_id, subscription.module_id)
+        latest_by_company_module.setdefault(key, subscription)
+
+    subscription_rows = []
+    for subscription in latest_by_company_module.values():
+        payment = _latest_payment_for_subscription(subscription)
+        subscription_rows.append({
+            "id": subscription.id,
+            "company_id": subscription.company_id,
+            "company_name": subscription.company.name,
+            "module_key": subscription.module.key,
+            "module_name": subscription.module.name,
+            "billing_cycle": subscription.billing_cycle,
+            "amount": subscription.price_amount,
+            "currency": subscription.currency,
+            "subscription_status": subscription.status,
+            "payment_status": payment.status if payment else "not_applicable",
+            "expires_at": subscription.expires_at,
+        })
+
+    return {
+        "total_paid_modules": sum(1 for item in pricing if item["requires_subscription"]),
+        "total_free_modules": sum(1 for item in pricing if not item["requires_subscription"]),
+        "active_subscriptions": sum(
+            1 for item in subscription_rows if item["subscription_status"] == "active"
+        ),
+        "pending_payments": sum(
+            1 for item in subscription_rows if item["payment_status"] == SubscriptionPayment.Status.PENDING
+        ),
+        "subscriptions": subscription_rows,
+    }

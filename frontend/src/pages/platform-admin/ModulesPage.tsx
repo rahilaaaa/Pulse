@@ -485,9 +485,6 @@ export default function ModulesPage() {
             Back to modules
           </button>
 
-          <span className="pam-breadcrumb">
-            Platform Management / Modules / {selectedModule.name}
-          </span>
         </div>
 
         {error && (
@@ -541,55 +538,31 @@ export default function ModulesPage() {
           <div className="pam-detail-stat">
             <span>Installed companies</span>
             <strong>{selectedModule.installed_companies}</strong>
-            <small>Currently using this module</small>
           </div>
 
           <div className="pam-detail-stat">
             <span>Uninstalled companies</span>
             <strong>{selectedModule.uninstalled_companies}</strong>
-            <small>Historical installation records</small>
           </div>
 
           <div className="pam-detail-stat">
             <span>Total company records</span>
             <strong>{getTotalCompanyCount(selectedModule)}</strong>
-            <small>Installed and uninstalled records</small>
           </div>
         </div>
 
         {/* Global lifecycle management */}
         <section className="pa-panel pam-management-panel">
           <div className="pam-section-title">
-            <div>
-              <h2>Global availability</h2>
-              <p>
-                Control whether new companies can install this module.
-              </p>
-            </div>
+            <h2>Global availability</h2>
 
             <span className="pam-current-status">
               Current: {formatStatus(selectedModule.status)}
             </span>
           </div>
 
-          <div className="pam-impact-notice">
-            <span className="pam-impact-icon">i</span>
-            <p>
-              Changing the global status only controls new installations.
-              Existing company installations, permissions and data are
-              not automatically modified.
-            </p>
-          </div>
-
           <div className="pam-lifecycle-control">
-            <div>
-              <label htmlFor="pam-lifecycle-select">
-                Change lifecycle status
-              </label>
-              <p>
-                Select the status that should apply across the platform.
-              </p>
-            </div>
+            <label htmlFor="pam-lifecycle-select">Lifecycle status</label>
 
             <div className="pam-lifecycle-actions">
               <select
@@ -656,12 +629,7 @@ export default function ModulesPage() {
         {/* Company installations */}
         <section className="pa-panel pam-companies-panel">
           <div className="pam-section-title">
-            <div>
-              <h2>Company installations</h2>
-              <p>
-                Companies that currently have this module installed.
-              </p>
-            </div>
+            <h2>Company installations</h2>
 
             <span className="pam-company-count">
               {selectedModule.installed_companies} installed
@@ -689,9 +657,6 @@ export default function ModulesPage() {
           ) : !companies?.results.length ? (
             <div className="pam-empty-companies">
               <h3>No installed companies</h3>
-              <p>
-                No companies currently have this module installed.
-              </p>
             </div>
           ) : (
             <>
@@ -703,6 +668,8 @@ export default function ModulesPage() {
                       <th>Industry</th>
                       <th>Business email</th>
                       <th>Company status</th>
+                      <th>Subscription</th>
+                      <th>Payment</th>
                       <th>Installation date</th>
                     </tr>
                   </thead>
@@ -720,6 +687,20 @@ export default function ModulesPage() {
                             className={`pa-status pa-status-${company.company_status}`}
                           >
                             {company.company_status}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`pa-status pa-status-${company.subscription_status}`}>
+                            {company.subscription_status === "not_applicable"
+                              ? "Not applicable"
+                              : company.subscription_status}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`pa-status pa-status-${company.payment_status}`}>
+                            {company.payment_status === "not_applicable"
+                              ? "Not applicable"
+                              : company.payment_status}
                           </span>
                         </td>
                         <td>
@@ -865,15 +846,9 @@ export default function ModulesPage() {
 
   return (
     <div className="pa-page pam-page">
-      {/* Heading */}
       <div className="pam-page-heading">
         <div>
-          <span className="pa-eyebrow">PLATFORM MANAGEMENT</span>
-          <h1>Module Management</h1>
-          <p>
-            Browse modules, manage global availability and monitor
-            company installations.
-          </p>
+          <h1>Modules</h1>
         </div>
 
         <button
@@ -935,29 +910,14 @@ export default function ModulesPage() {
         </div>
       </div>
 
-      {/* Catalog */}
       <section className="pam-catalog-section">
-        <div className="pam-catalog-heading">
-          <div>
-            <h2>Module catalog</h2>
-            <p>
-              Select a module to view its details and manage availability.
-            </p>
-          </div>
-
-          <span className="pam-result-count">
-            {filteredModules.length} of {modules.length} modules
-          </span>
-        </div>
-
-        {/* Search */}
         <div className="pam-search-row">
           <div className="pam-search-box">
             <span aria-hidden="true">⌕</span>
             <input
               type="search"
               value={search}
-              placeholder="Search modules by name, key or description..."
+              placeholder="Search modules..."
               aria-label="Search modules"
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -1080,13 +1040,9 @@ export default function ModulesPage() {
 
                 <div className="pam-card-title">
                   <h3>{module.name}</h3>
-                  <p>
-                    {module.description || "No description available."}
-                  </p>
                 </div>
 
                 <div className="pam-card-meta">
-                  <span>{module.key}</span>
                   <span>Version {module.version || "—"}</span>
                 </div>
 

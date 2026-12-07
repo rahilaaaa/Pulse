@@ -1,0 +1,16 @@
+.hrms-workspace { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+.hrms-module-sidebar { background: #fff; border: 1px solid #dbeaf4; border-radius: 12px; padding: 16px; }
+.hrms-module-sidebar header { display: grid; gap: 5px; padding: 8px 10px 18px; color: #16324f; }
+.hrms-module-sidebar header span { font-size: 12px; color: #658097; }
+.hrms-module-sidebar nav { display: grid; gap: 5px; }
+.hrms-module-sidebar nav a { padding: 11px 10px; border-radius: 8px; text-decoration: none; color: #536d82; font-size: 13px; }
+.hrms-module-sidebar nav a:hover, .hrms-module-sidebar nav a.active { background: #eaf4ff; color: #125dab; }
+.hrms-module-sidebar nav a:focus-visible { outline: 2px solid #4299d4; outline-offset: 2px; }
+.hrms-module-content { min-width: 0; }
+.hrms-module-content .hrms-page { padding: 0; }
+.hrms-access-state { padding: 24px; background: #fff; border: 1px solid #dbeaf4; border-radius: 12px; }
+@media (max-width: 1000px) {
+  .hrms-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hrms-module-sidebar nav { display: flex; overflow-x: auto; }
+  .hrms-module-sidebar nav a { flex-shrink: 0; }
+}

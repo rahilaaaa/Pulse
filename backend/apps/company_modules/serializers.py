@@ -41,6 +41,22 @@ class AvailableModuleSerializer(serializers.Serializer):
 
     status = serializers.CharField()
     is_registered = serializers.BooleanField()
+    requires_subscription = serializers.BooleanField()
+
+    monthly_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        allow_null=True,
+    )
+    yearly_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        allow_null=True,
+    )
+    currency = serializers.CharField(
+        allow_null=True,
+        allow_blank=True,
+    )
 
     installation_status = serializers.ChoiceField(
         choices=[

@@ -26,6 +26,8 @@ class ModuleCatalog(models.Model):
     # Whether the plugin code is currently registered.
     is_registered = models.BooleanField(default=False)
 
+    requires_subscription = models.BooleanField(default=False)
+
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

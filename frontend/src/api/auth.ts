@@ -88,12 +88,12 @@ export const logoutUser = async () => {
   await api.post<ApiMessageResponse>("/accounts/logout/");
 };
 
-export const refreshAccessToken = async () => {
+export const refreshAccessToken = async (companyId?: number | null) => {
   await api.get("/accounts/csrf/");
 
   const response = await api.post<{ access: string }>(
     "/accounts/token/refresh/",
-    {},
+    companyId ? { company_id: companyId } : {},
   );
 
   return response.data;

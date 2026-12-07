@@ -1,0 +1,247 @@
+/*
+ * Pulse theme application layer.
+ * Component styles may define layout, but shared visual states resolve here.
+ */
+
+:root {
+  --pa-primary: var(--color-primary);
+  --pa-primary-hover: var(--color-primary-hover);
+  --pa-primary-soft: var(--color-primary-soft);
+  --pa-primary-text: var(--color-primary-strong);
+  --pa-border: var(--color-border);
+  --pa-surface: var(--color-surface);
+  --pa-page: var(--color-background);
+  --pa-text: var(--color-text);
+  --pa-text-muted: var(--color-text-secondary);
+}
+
+body,
+.app-shell,
+.pa-shell,
+.main-content,
+.pa-main,
+.content-area,
+.pa-content,
+.management-page,
+.modules-page,
+.dashboard-page,
+.profile-page,
+.roles-page {
+  background: var(--color-background);
+}
+
+/* Surfaces */
+.dashboard-card,
+.dashboard-module-card,
+.dashboard-summary-card,
+.company-details-card,
+.module-card,
+.management-form-card,
+.roles-list-panel,
+.roles-detail-panel,
+.roles-card,
+.roles-form-card,
+.roles-detail-card,
+.users-table-card,
+.company-selection-card,
+.company-suspended-card,
+.module-purchase-dialog,
+.confirm-dialog,
+.confirm-modal,
+.profile-section-card,
+.pa-panel,
+.pa-stat-card,
+.pa-table-wrapper,
+.pa-form-panel,
+.pa-module-card,
+.pa-confirm-modal,
+.pam-summary-card,
+.pam-module-card,
+.pab-pricing-panel,
+.pab-pricing-card {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+
+/* Shared controls */
+.auth-form > button[type="submit"],
+.registration-primary,
+.verification-button,
+.module-onboarding-card > button:not(.module-choice),
+.management-primary-button,
+.module-button.primary,
+.company-details-footer button,
+.pa-button-primary,
+.pab-save-button {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-strong);
+}
+
+.auth-form > button[type="submit"]:hover,
+.registration-primary:hover:not(:disabled),
+.verification-button:hover,
+.module-onboarding-card > button:not(.module-choice):hover,
+.management-primary-button:hover,
+.module-button.primary:hover:not(:disabled),
+.company-details-footer button:hover:not(:disabled),
+.pa-button-primary:hover:not(:disabled),
+.pab-save-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  color: var(--color-primary-strong);
+}
+
+.management-secondary-button,
+.module-button.secondary,
+.registration-secondary,
+.module-onboarding-card > .module-skip-button,
+.company-selection-signout,
+.company-suspended-signout,
+.pa-button-secondary,
+.pa-logout,
+.pa-back-button,
+.logout-button,
+.onboarding-signout,
+.roles-remove-member {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary-strong);
+}
+
+.management-secondary-button:hover,
+.module-button.secondary:hover:not(:disabled),
+.registration-secondary:hover,
+.module-onboarding-card > .module-skip-button:hover,
+.company-selection-signout:hover,
+.company-suspended-signout:hover,
+.pa-button-secondary:hover:not(:disabled),
+.pa-logout:hover,
+.pa-back-button:hover,
+.logout-button:hover,
+.onboarding-signout:hover,
+.roles-remove-member:hover:not(:disabled) {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+
+/* Navigation, tabs, filters, and selected states */
+.sidebar-nav a.active,
+.sidebar-account a.active,
+.sidebar-module-section a.active,
+.pa-nav-link.active,
+.users-tabs button.active,
+.roles-tabs button.active,
+.module-filter-button.active,
+.pam-status-filter.active,
+.module-choice.selected,
+.module-billing-option.selected,
+.pab-subscription-option.selected,
+.users-role-option:has(input:checked) {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-hover);
+  color: var(--color-primary-strong);
+}
+
+.sidebar-nav a:hover,
+.sidebar-account a:hover,
+.sidebar-module-section a:hover,
+.pa-nav-link:hover,
+.users-tabs button:hover,
+.roles-tabs button:hover,
+.module-filter-button:hover,
+.pam-status-filter:hover,
+.module-choice:hover,
+.profile-menu-item:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  opacity: 1;
+}
+
+/* Links and icon accents */
+a,
+.pa-table-link,
+.pa-breadcrumb a,
+.roles-card-link,
+.verification-link,
+.profile-menu-item,
+.sidebar-account a,
+.sidebar-module-section a {
+  color: var(--color-primary-strong);
+}
+
+.module-icon,
+.dashboard-module-icon,
+.profile-section-icon,
+.roles-card-icon,
+.roles-detail-icon,
+.pa-module-icon,
+.pam-module-icon,
+.pam-summary-icon,
+.pa-avatar,
+.profile-avatar {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  border-color: var(--color-primary-hover);
+}
+
+/* Form controls and focus treatment */
+input,
+select,
+textarea,
+.pa-input,
+.pa-select,
+.modules-search input,
+.users-toolbar input,
+.roles-search,
+.roles-form-grid input,
+.roles-edit-form input,
+.roles-add-member select {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.roles-search:focus-within,
+.modules-search:focus-within,
+.pa-input:focus,
+.pa-select:focus,
+:where(button, a, input, select, textarea):focus-visible {
+  border-color: var(--color-focus);
+  outline-color: var(--color-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus) 22%, transparent);
+}
+
+button:disabled {
+  opacity: 0.58;
+}
+
+/* Keep semantic status and destructive colors intact while aligning their edges. */
+.management-danger-button,
+.management-delete-button,
+.confirm-modal-delete,
+.pa-button-danger,
+.confirm-dialog-confirm[data-danger="true"] {
+  border-color: var(--color-danger-border);
+}
+
+table,
+.users-table,
+.pa-table {
+  border-color: var(--color-border);
+}
+
+th,
+.users-table th,
+.pa-table th {
+  background: var(--color-background);
+  color: var(--color-text-secondary);
+}
+
+td,
+.users-table td,
+.pa-table td {
+  border-color: var(--color-border);
+}

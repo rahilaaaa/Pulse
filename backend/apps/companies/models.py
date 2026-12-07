@@ -35,6 +35,12 @@ class Company(models.Model):
     postal_code = models.CharField(max_length=20)
     country = models.CharField(max_length=100)
 
+    timezone = models.CharField(
+        max_length=64,
+        default="UTC",
+        help_text="IANA timezone used for company-local dates and schedules.",
+    )
+
     website = models.URLField(max_length=255, blank=True)
 
     status = models.CharField(

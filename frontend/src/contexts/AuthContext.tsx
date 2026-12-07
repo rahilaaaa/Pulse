@@ -214,8 +214,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const restoreSession = async () => {
       try {
+        const storedCompanyId = getStoredCompanyId();
+
         // Refresh the access token using the refresh cookie.
-        const response = await refreshAccessToken();
+        const response = await refreshAccessToken(storedCompanyId);
 
         if (!mounted) return;
 
@@ -226,14 +228,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!mounted) return;
 
-        setUser(currentUser);
-
         // Load all company memberships, including suspended ones.
         const memberships = await loadCompanies();
 
         if (!mounted) return;
-
-        const storedCompanyId = getStoredCompanyId();
 
         // Find the previously selected membership.
         const storedMembership = memberships.find(
@@ -269,6 +267,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setStoredCompanyId(null);
           setActiveCompany(null);
         }
+
+        // Publish the authenticated user only after the company context has
+        // been restored, so company-scoped pages cannot issue requests with
+        // an unscoped access token during page refresh.
+        setUser(currentUser);
       } catch {
         // Authentication/session restoration failed.
         if (mounted) {

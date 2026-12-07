@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 
-import { getCompanyModules } from "../api/companyModules";
+import { getAvailableModules } from "../api/companyModules";
 import { useAuth } from "../contexts/AuthContext";
+import { usePermissions } from "../contexts/PermissionContext";
 
-import type { CompanyModule } from "../types/companyModules";
+import type { AvailableModule } from "../types/companyModules";
 
 function formatModuleName(moduleKey: string): string {
   return moduleKey
@@ -21,8 +22,9 @@ const descriptions: Record<string, string> = {
 export default function ModuleLandingPage() {
   const { moduleKey } = useParams<{ moduleKey: string }>();
   const { activeCompany } = useAuth();
+  const { hasPermission } = usePermissions();
 
-  const [modules, setModules] = useState<CompanyModule[]>([]);
+  const [modules, setModules] = useState<AvailableModule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -33,7 +35,7 @@ export default function ModuleLandingPage() {
     setLoading(true);
     setError(false);
 
-    getCompanyModules()
+    getAvailableModules()
       .then((result) => {
         if (active) {
           setModules(result);
@@ -74,16 +76,16 @@ export default function ModuleLandingPage() {
 
   const module = modules.find(
     (item) =>
-      item.module_key === moduleKey &&
-      item.status === "installed" &&
-      item.is_enabled,
+      item.key === moduleKey &&
+      item.installation_status === "installed" &&
+      item.is_enabled && item.can_access,
   );
 
   if (!module) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const name = formatModuleName(module.module_key);
+  const name = module.name || formatModuleName(module.key);
 
   return (
     <section className="dashboard-page">
@@ -96,7 +98,7 @@ export default function ModuleLandingPage() {
           <h1>{name}</h1>
 
           <p>
-            {descriptions[module.module_key] ??
+            {descriptions[module.key] ??
               `Welcome to the ${name} workspace.`}
           </p>
         </div>
@@ -119,10 +121,12 @@ export default function ModuleLandingPage() {
         </div>
 
         <p>
-          The module landing page is ready. Its dedicated
-          management features can be added here.
+          {module.key === "hrms"
+            ? "HRMS is enabled. Your company role needs the relevant HRMS view permissions before you can open employee, attendance, leave, or holiday pages. Ask your company administrator to assign them in Roles & Permissions."
+            : "The module landing page is ready. Its dedicated management features can be added here."}
         </p>
 
+        {module.key === "hrms" && hasPermission("roles.view") && <p><Link to="/roles">Roles & Permissions</Link></p>}
         <Link to="/modules">
           Manage modules
         </Link>

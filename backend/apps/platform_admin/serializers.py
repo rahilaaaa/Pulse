@@ -4,6 +4,7 @@ from rest_framework import serializers
 from apps.companies.models import Company
 from apps.company_modules.models import CompanyModule
 from apps.plugin_manager.models import ModuleCatalog
+from apps.billing.models import CompanyModuleSubscription
 
 
 class CompanyOverviewSerializer(serializers.Serializer):
@@ -121,6 +122,28 @@ class PlatformAdminModuleCompanySerializer(serializers.ModelSerializer):
         source="company.business_email",
         read_only=True,
     )
+    subscription_status = serializers.SerializerMethodField()
+    payment_status = serializers.SerializerMethodField()
+
+    def _subscription(self, obj):
+        return (
+            CompanyModuleSubscription.objects
+            .filter(company_id=obj.company_id, module__key=obj.module_key)
+            .prefetch_related("payments")
+            .order_by("-created_at")
+            .first()
+        )
+
+    def get_subscription_status(self, obj):
+        subscription = self._subscription(obj)
+        return subscription.status if subscription else "not_applicable"
+
+    def get_payment_status(self, obj):
+        subscription = self._subscription(obj)
+        if subscription is None:
+            return "not_applicable"
+        payment = subscription.payments.order_by("-created_at").first()
+        return payment.status if payment else "not_applicable"
 
     class Meta:
         model = CompanyModule
@@ -132,4 +155,6 @@ class PlatformAdminModuleCompanySerializer(serializers.ModelSerializer):
             "business_email",
             "status",
             "installed_at",
+            "subscription_status",
+            "payment_status",
         ]

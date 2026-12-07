@@ -2,8 +2,15 @@
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
-from apps.authorization.models import CompanyRole
-from apps.authorization.serializers import CreateCompanyRoleSerializer
+from apps.authorization.catalog import (
+    get_permission_category,
+    get_permission_category_label,
+)
+from apps.authorization.models import CompanyRole, Permission
+from apps.authorization.serializers import (
+    CreateCompanyRoleSerializer,
+    PermissionSerializer,
+)
 from apps.companies.models import Company
 
 
@@ -65,3 +72,45 @@ class CreateCompanyRoleSerializerTests(TestCase):
 
         self.assertFalse(serializer.is_valid())
         self.assertIn("name", serializer.errors)
+
+
+class PermissionCategoryTests(TestCase):
+
+    def test_core_permission_category_and_label(self):
+        permission = Permission(
+            codename="company.settings.view",
+            module_key="core",
+            source=Permission.Source.CORE,
+        )
+
+        self.assertEqual(get_permission_category(permission), "company")
+        self.assertEqual(
+            get_permission_category_label(permission),
+            "Company",
+        )
+
+    def test_plugin_permission_category_uses_module_key(self):
+        permission = Permission(
+            codename="hrms.employees.view",
+            module_key="hrms",
+            source=Permission.Source.PLUGIN,
+        )
+
+        self.assertEqual(get_permission_category(permission), "hrms")
+        self.assertEqual(
+            get_permission_category_label(permission),
+            "Hrms",
+        )
+
+    def test_permission_serializer_exposes_category_metadata(self):
+        permission = Permission.objects.create(
+            codename="company.settings.view",
+            name="View Company Settings",
+            module_key="core",
+            source=Permission.Source.CORE,
+        )
+
+        data = PermissionSerializer(permission).data
+
+        self.assertEqual(data["category"], "company")
+        self.assertEqual(data["category_label"], "Company")

@@ -1,12 +1,21 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isAxiosError } from "axios";
 
 import {
   getAvailableModules,
+  getCompanyModules,
   installCompanyModule,
   enableCompanyModule,
   disableCompanyModule,
 } from "../api/companyModules";
+
+import {
+  createPaymentOrder,
+  createSubscription,
+  getSubscriptions,
+  verifyPayment,
+} from "../api/billing";
 
 import { useAuth } from "../contexts/AuthContext";
 
@@ -15,6 +24,56 @@ import type {
   ModuleKey,
   ModuleLifecycleStatus,
 } from "../types/companyModules";
+
+import type {
+  BillingCycle,
+  CompanySubscription,
+  CreatePaymentOrderResponse,
+} from "../types/billing";
+
+type RazorpayPaymentSuccessResponse = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayPaymentFailedResponse = {
+  error?: {
+    description?: string;
+    reason?: string;
+  };
+};
+
+type RazorpayCheckoutOptions = {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayPaymentSuccessResponse) => void;
+  modal: {
+    ondismiss: () => void;
+  };
+};
+
+type RazorpayCheckoutInstance = {
+  open: () => void;
+  on: (
+    event: "payment.failed",
+    handler: (response: RazorpayPaymentFailedResponse) => void,
+  ) => void;
+};
+
+type RazorpayCheckoutConstructor = new (
+  options: RazorpayCheckoutOptions,
+) => RazorpayCheckoutInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayCheckoutConstructor;
+  }
+}
 
 type StatusFilter = "all" | ModuleLifecycleStatus;
 
@@ -31,6 +90,92 @@ const STATUS_OPTIONS: {
   { value: "disabled", label: "Disabled" },
   { value: "retired", label: "Retired" },
 ];
+
+let razorpayScriptPromise: Promise<void> | null = null;
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (window.Razorpay) {
+    return Promise.resolve();
+  }
+
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+
+    script.onload = () => {
+      if (window.Razorpay) {
+        resolve();
+      } else {
+        reject(new Error("Razorpay Checkout did not load."));
+      }
+    };
+
+    script.onerror = () => {
+      reject(new Error("Unable to load Razorpay Checkout."));
+    };
+
+    document.body.appendChild(script);
+  }).catch((error) => {
+    razorpayScriptPromise = null;
+    throw error;
+  });
+
+  return razorpayScriptPromise!;
+}
+
+function formatModulePrice(
+  price: string | null,
+  currency: string | null,
+): string {
+  if (price === null) {
+    return "Not configured";
+  }
+
+  if (!currency) {
+    return price;
+  }
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(Number(price));
+  } catch {
+    return `${price} ${currency}`;
+  }
+}
+
+function getBillingErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  if (isAxiosError(error)) {
+    if (error.response?.status === 403) {
+      return "Only company owners and administrators can purchase subscriptions.";
+    }
+
+    const responseData = error.response?.data as
+      | { detail?: string }
+      | undefined;
+
+    if (responseData?.detail) {
+      return responseData.detail;
+    }
+  }
+
+  return fallback;
+}
+
+type PendingSubscription = Pick<
+  CompanySubscription,
+  "id" | "module_key" | "billing_cycle" | "status"
+>;
 
 function formatStatus(status: ModuleLifecycleStatus): string {
   return status.replaceAll("_", " ");
@@ -66,6 +211,10 @@ export default function ModulesPage() {
   const { activeCompany } = useAuth();
 
   const [modules, setModules] = useState<AvailableModule[]>([]);
+  const [subscriptions, setSubscriptions] = useState<CompanySubscription[]>([]);
+  const [pendingSubscriptions, setPendingSubscriptions] = useState<
+    Record<string, PendingSubscription>
+  >({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -79,9 +228,39 @@ export default function ModulesPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [purchaseModule, setPurchaseModule] =
+    useState<AvailableModule | null>(null);
+  const [billingCycle, setBillingCycle] =
+    useState<BillingCycle>("monthly");
+  const [purchaseStatus, setPurchaseStatus] = useState<
+    "idle" | "creating" | "checkout" | "verifying" | "failed"
+  >( "idle");
+  const [purchaseError, setPurchaseError] = useState("");
+
   const loadModules = useCallback(async () => {
     const result = await getAvailableModules();
     setModules(result);
+  }, []);
+
+  const loadSubscriptions = useCallback(async () => {
+    const result = await getSubscriptions();
+    setSubscriptions(result);
+
+    const pending = Object.fromEntries(
+      result
+        .filter((subscription) => subscription.status === "pending")
+        .map((subscription) => [
+          subscription.module_key,
+          {
+            id: subscription.id,
+            module_key: subscription.module_key,
+            billing_cycle: subscription.billing_cycle,
+            status: subscription.status,
+          },
+        ]),
+    );
+
+    setPendingSubscriptions(pending);
   }, []);
 
   useEffect(() => {
@@ -89,6 +268,8 @@ export default function ModulesPage() {
 
     setLoading(true);
     setModules([]);
+    setSubscriptions([]);
+    setPendingSubscriptions({});
     setError("");
     setSuccess("");
 
@@ -109,10 +290,15 @@ export default function ModulesPage() {
         }
       });
 
+    // Subscription listing is restricted to billing administrators. A user
+    // who can view modules may legitimately receive 403 here, so this is a
+    // best-effort recovery of pending subscriptions only.
+    void loadSubscriptions().catch(() => undefined);
+
     return () => {
       active = false;
     };
-  }, [activeCompany?.id]);
+  }, [activeCompany?.id, loadSubscriptions]);
 
   const statistics = useMemo(() => ({
     total: modules.length,
@@ -162,6 +348,214 @@ export default function ModulesPage() {
     }
   }
 
+  function openPurchaseDialog(module: AvailableModule) {
+    const pending = pendingSubscriptions[module.key];
+    const defaultCycle =
+      module.monthly_price !== null ? "monthly" : "yearly";
+
+    setPurchaseModule(module);
+    setBillingCycle(pending?.billing_cycle ?? defaultCycle);
+    setPurchaseStatus("idle");
+    setPurchaseError("");
+    setError("");
+    setSuccess("");
+  }
+
+  async function refreshAfterPayment() {
+    await loadModules();
+
+    // The catalog carries installation state. Refresh the installed-module
+    // endpoint as well so the dashboard and other consumers see the same
+    // server-confirmed state after the existing update event is dispatched.
+    await getCompanyModules();
+
+    try {
+      await loadSubscriptions();
+    } catch {
+      // Subscription listing is billing-admin-only. Catalog refresh remains
+      // authoritative for the module state when this request is forbidden.
+    }
+  }
+
+  async function openRazorpayCheckout(
+    order: CreatePaymentOrderResponse,
+    module: AvailableModule,
+  ): Promise<void> {
+    await loadRazorpayCheckout();
+
+    const Razorpay = window.Razorpay;
+
+    if (!Razorpay) {
+      throw new Error("Razorpay Checkout is unavailable.");
+    }
+
+    if (
+      !order.key_id ||
+      !order.razorpay_order_id ||
+      !Number.isInteger(order.amount) ||
+      order.amount <= 0 ||
+      order.currency !== "INR"
+    ) {
+      throw new Error("The payment order returned by Pulse is invalid.");
+    }
+
+    setPurchaseStatus("checkout");
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+
+      const finish = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+
+      const checkout = new Razorpay({
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Pulse",
+        description: `${module.name} subscription`,
+        order_id: order.razorpay_order_id,
+        handler: (response) => {
+          void (async () => {
+            setPurchaseStatus("verifying");
+
+            try {
+              await verifyPayment({
+                payment_reference: order.payment_reference,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+
+              setPendingSubscriptions((current) => {
+                const next = { ...current };
+                delete next[module.key];
+                return next;
+              });
+
+              let refreshWarning = "";
+
+              try {
+                await refreshAfterPayment();
+              } catch {
+                refreshWarning =
+                  " Payment was verified, but the module list could not be refreshed automatically. Please refresh the page.";
+              }
+
+              window.dispatchEvent(
+                new Event("company-modules-updated"),
+              );
+
+              setPurchaseModule(null);
+              setPurchaseError("");
+              setSuccess(
+                `${module.name} payment verified and module installed successfully.${refreshWarning}`,
+              );
+            } catch (error) {
+              setPurchaseStatus("failed");
+              setPurchaseError(
+                getBillingErrorMessage(
+                  error,
+                  "Payment verification failed. Your subscription remains pending and can be retried.",
+                ),
+              );
+            } finally {
+              finish();
+            }
+          })();
+        },
+        modal: {
+          ondismiss: () => {
+            setPurchaseStatus("idle");
+            setPurchaseError(
+              "Checkout was cancelled. Your pending subscription was kept so you can retry safely.",
+            );
+            finish();
+          },
+        },
+      });
+
+      checkout.on("payment.failed", (response) => {
+        setPurchaseStatus("failed");
+        setPurchaseError(
+          response.error?.description ||
+            response.error?.reason ||
+            "Payment failed. Your pending subscription was kept so you can retry.",
+        );
+        finish();
+      });
+
+      checkout.open();
+    });
+  }
+
+  async function startPaidPurchase() {
+    if (
+      purchaseModule === null ||
+      processingModule !== null
+    ) {
+      return;
+    }
+
+    const module = purchaseModule;
+    const selectedPrice =
+      billingCycle === "monthly"
+        ? module.monthly_price
+        : module.yearly_price;
+    const existingPending = pendingSubscriptions[module.key];
+
+    if (existingPending === undefined && selectedPrice === null) {
+      setPurchaseStatus("failed");
+      setPurchaseError(
+        "This billing cycle is not configured for the selected module.",
+      );
+      return;
+    }
+
+    setProcessingModule(module.key);
+    setPurchaseStatus("creating");
+    setPurchaseError("");
+    setError("");
+    setSuccess("");
+
+    try {
+      let pending = existingPending;
+
+      if (!pending) {
+        const created = await createSubscription({
+          module_key: module.key,
+          billing_cycle: billingCycle,
+        });
+
+        pending = created.subscription;
+
+        setPendingSubscriptions((current) => ({
+          ...current,
+          [module.key]: pending as PendingSubscription,
+        }));
+      }
+
+      const order = await createPaymentOrder({
+        subscription_id: pending.id,
+      });
+
+      await openRazorpayCheckout(order, module);
+    } catch (error) {
+      setPurchaseStatus("failed");
+      setPurchaseError(
+        getBillingErrorMessage(
+          error,
+          "Unable to start payment. Your pending subscription was kept if one was created.",
+        ),
+      );
+    } finally {
+      setProcessingModule(null);
+    }
+  }
+
   async function handleAction(
     module: AvailableModule,
     action: ModuleAction,
@@ -180,6 +574,19 @@ export default function ModulesPage() {
 
     if (action === "disable" && !module.can_disable) {
       return;
+    }
+
+    if (action === "install" && module.requires_subscription) {
+      const activeSubscription = subscriptions.some(
+        (subscription) =>
+          subscription.module_key === module.key &&
+          subscription.status === "active",
+      );
+
+      if (!activeSubscription) {
+        openPurchaseDialog(module);
+        return;
+      }
     }
 
     const actionLabels = {
@@ -412,6 +819,26 @@ export default function ModulesPage() {
                   </span>
                 </div>
 
+                {module.requires_subscription && (
+                  <div className="module-pricing-summary">
+                    <span className="module-pricing-label">
+                      Subscription required
+                    </span>
+
+                    <span>
+                      Monthly: {formatModulePrice(
+                        module.monthly_price,
+                        module.currency,
+                      )}
+                      {" · "}
+                      Yearly: {formatModulePrice(
+                        module.yearly_price,
+                        module.currency,
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 <div className="module-installation-state">
                   {installed ? (
                     <div className="module-installed-message">
@@ -459,7 +886,9 @@ export default function ModulesPage() {
                           : `Install ${module.name}`
                       }
                     >
-                      Install module
+                      {module.requires_subscription
+                        ? "Subscribe to install"
+                        : "Install module"}
                     </button>
                   ) : module.is_enabled ? (
                     <button
@@ -534,6 +963,165 @@ export default function ModulesPage() {
               Clear filters
             </button>
           )}
+        </div>
+      )}
+
+      {purchaseModule && (
+        <div
+          className="module-purchase-backdrop"
+          role="presentation"
+        >
+          <div
+            className="module-purchase-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="module-purchase-title"
+          >
+            <div className="module-purchase-header">
+              <div>
+                <span className="modules-eyebrow">
+                  MODULE SUBSCRIPTION
+                </span>
+                <h2 id="module-purchase-title">
+                  Install {purchaseModule.name}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                className="module-purchase-close"
+                aria-label="Close subscription dialog"
+                disabled={
+                  purchaseStatus === "creating" ||
+                  purchaseStatus === "checkout" ||
+                  purchaseStatus === "verifying"
+                }
+                onClick={() => {
+                  setPurchaseModule(null);
+                  setPurchaseError("");
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="module-purchase-description">
+              Choose a billing cycle. Payment will be verified by Pulse
+              before the module is activated.
+            </p>
+
+            <div className="module-billing-options">
+              {(["monthly", "yearly"] as BillingCycle[]).map((cycle) => {
+                const price =
+                  cycle === "monthly"
+                    ? purchaseModule.monthly_price
+                    : purchaseModule.yearly_price;
+
+                return (
+                  <label
+                    className={`module-billing-option ${
+                      billingCycle === cycle ? "selected" : ""
+                    }`}
+                    key={cycle}
+                  >
+                    <input
+                      type="radio"
+                      name="module-billing-cycle"
+                      value={cycle}
+                      checked={billingCycle === cycle}
+                      disabled={
+                        price === null ||
+                        pendingSubscriptions[purchaseModule.key] !== undefined ||
+                        purchaseStatus === "creating" ||
+                        purchaseStatus === "checkout" ||
+                        purchaseStatus === "verifying"
+                      }
+                      onChange={() => setBillingCycle(cycle)}
+                    />
+
+                    <span>
+                      <strong>
+                        {cycle === "monthly" ? "Monthly" : "Yearly"}
+                      </strong>
+                      <small>
+                        {formatModulePrice(
+                          price,
+                          purchaseModule.currency,
+                        )}
+                      </small>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            {purchaseError && (
+              <div className="message error-message" role="alert">
+                {purchaseError}
+              </div>
+            )}
+
+            {pendingSubscriptions[purchaseModule.key] && (
+              <p className="module-purchase-status" role="status">
+                A pending subscription already exists. Its billing cycle is
+                locked while you retry payment.
+              </p>
+            )}
+
+            {purchaseStatus === "checkout" && (
+              <p className="module-purchase-status" role="status">
+                Razorpay Checkout is open. Complete or cancel the payment
+                to continue.
+              </p>
+            )}
+
+            {purchaseStatus === "verifying" && (
+              <p className="module-purchase-status" role="status">
+                Verifying your payment securely...
+              </p>
+            )}
+
+            <div className="module-purchase-actions">
+              <button
+                type="button"
+                className="module-button secondary"
+                disabled={
+                  purchaseStatus === "creating" ||
+                  purchaseStatus === "checkout" ||
+                  purchaseStatus === "verifying"
+                }
+                onClick={() => {
+                  setPurchaseModule(null);
+                  setPurchaseError("");
+                }}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="module-button primary"
+                disabled={
+                  processingModule !== null ||
+                  (pendingSubscriptions[purchaseModule.key] === undefined &&
+                    (billingCycle === "monthly"
+                    ? purchaseModule.monthly_price === null
+                    : purchaseModule.yearly_price === null))
+                }
+                onClick={() => {
+                  void startPaidPurchase();
+                }}
+              >
+                {purchaseStatus === "creating"
+                  ? "Preparing payment..."
+                  : purchaseStatus === "verifying"
+                    ? "Verifying..."
+                    : purchaseStatus === "failed"
+                      ? "Retry payment"
+                      : "Continue to payment"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

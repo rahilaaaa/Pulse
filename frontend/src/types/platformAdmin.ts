@@ -72,6 +72,8 @@ export interface PlatformAdminModuleCompany {
   business_email: string;
   status: CompanyModuleStatus;
   installed_at: string | null;
+  subscription_status: "pending" | "active" | "expired" | "cancelled" | "not_applicable";
+  payment_status: "pending" | "paid" | "failed" | "refunded" | "not_applicable";
 }
 
 export interface PaginatedResponse<T> {
@@ -110,6 +112,7 @@ export interface PlatformAdminModulePricing {
   module_key: string;
   module_name: string;
   module_status: ModuleLifecycleStatus;
+  requires_subscription: boolean;
   monthly_price: string | null;
   yearly_price: string | null;
   currency: "INR";
@@ -118,6 +121,36 @@ export interface PlatformAdminModulePricing {
 }
 
 export interface ModulePricingUpdatePayload {
-  monthly_price: string;
-  yearly_price: string;
+  requires_subscription: boolean;
+  monthly_price: string | null;
+  yearly_price: string | null;
+}
+
+export type AdminPaymentStatus =
+  | "pending"
+  | "paid"
+  | "failed"
+  | "refunded"
+  | "not_applicable";
+
+export interface PlatformAdminSubscription {
+  id: number;
+  company_id: number;
+  company_name: string;
+  module_key: string;
+  module_name: string;
+  billing_cycle: "monthly" | "yearly";
+  amount: string;
+  currency: string;
+  subscription_status: "pending" | "active" | "expired" | "cancelled";
+  payment_status: AdminPaymentStatus;
+  expires_at: string | null;
+}
+
+export interface PlatformAdminBillingOverview {
+  total_paid_modules: number;
+  total_free_modules: number;
+  active_subscriptions: number;
+  pending_payments: number;
+  subscriptions: PlatformAdminSubscription[];
 }

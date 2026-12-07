@@ -20,6 +20,23 @@ from apps.memberships.models import (
 
 class CompanyPermissionAccessTests(TestCase):
 
+    def test_owner_gets_new_active_company_permissions_without_role_assignment(self):
+        self.membership.role = CompanyMembership.Role.OWNER
+        self.membership.save(update_fields=["role"])
+        self.create_permission("hrms.employee.view")
+        self.create_permission("hrms.payroll.view", is_active=False)
+        self.create_permission("platform.modules.manage")
+        permissions = get_company_permissions(user=self.user, company=self.company)
+        self.assertIn("hrms.employee.view", permissions)
+        self.assertNotIn("hrms.payroll.view", permissions)
+        self.assertNotIn("platform.modules.manage", permissions)
+        self.create_permission("hrms.leave.view")
+        self.assertTrue(has_company_permission(user=self.user, company=self.company, permission="hrms.leave.view"))
+        self.assertEqual(get_company_permissions(user=self.user, company=self.other_company), set())
+        self.membership.status = CompanyMembership.Status.SUSPENDED
+        self.membership.save(update_fields=["status"])
+        self.assertEqual(get_company_permissions(user=self.user, company=self.company), set())
+
     def setUp(self):
         self.user = User.objects.create_user(
             email="employee@example.com",

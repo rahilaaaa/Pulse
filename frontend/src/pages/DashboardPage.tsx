@@ -1,7 +1,9 @@
 
 import { useEffect, useState } from "react";
 
-import { getCompanyModules } from "../api/companyModules";
+import HrmsDashboardPage from "./hrms/HrmsDashboardPage";
+import { usePermissions } from "../contexts/PermissionContext";
+import { getAvailableModules, getCompanyModules } from "../api/companyModules";
 import { getCompanyInvitations } from "../api/invitations";
 import { getCompanyMembers } from "../api/memberships";
 import { useAuth } from "../contexts/AuthContext";
@@ -30,8 +32,24 @@ function formatModuleName(moduleKey: string): string {
 }
 
 export default function DashboardPage() {
+  const { activeCompany } = useAuth();
+  const { permissions } = usePermissions();
+  return <CompanyDashboard key={`${activeCompany?.id}:${permissions.join("|")}`} />;
+}
+
+function CompanyDashboard() {
   const { user, activeCompany } = useAuth();
 
+  const { hasPermission, loading: permissionsLoading } = usePermissions();
+  const canViewUsers = hasPermission("users.view");
+  const canViewModules = hasPermission("modules.view");
+  const [hrmsAvailable, setHrmsAvailable] = useState(false);
+  const [moduleRevision, setModuleRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => { setHrmsAvailable(false); setModuleRevision(value => value + 1); };
+    window.addEventListener("company-modules-updated", refresh);
+    return () => window.removeEventListener("company-modules-updated", refresh);
+  }, []);
   const [modules, setModules] = useState<CompanyModule[]>([]);
   const [members, setMembers] = useState<CompanyMember[]>([]);
   const [invitations, setInvitations] = useState<CompanyInvitation[]>([]);
@@ -41,6 +59,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let mounted = true;
+    if (permissionsLoading) return;
+    void getAvailableModules().then(items => {
+      if (mounted) setHrmsAvailable(items.some(item => item.key === "hrms" && item.installation_status === "installed" && item.is_enabled && item.can_access && item.status === "available"));
+    }).catch(() => { if (mounted) setHrmsAvailable(false); });
 
     async function loadDashboard() {
       setLoading(true);
@@ -49,9 +71,9 @@ export default function DashboardPage() {
       try {
         const [moduleData, memberData, invitationData] =
           await Promise.all([
-            getCompanyModules(),
-            getCompanyMembers(),
-            getCompanyInvitations(),
+            canViewModules ? getCompanyModules() : Promise.resolve([]),
+            canViewUsers ? getCompanyMembers() : Promise.resolve([]),
+            canViewUsers ? getCompanyInvitations() : Promise.resolve([]),
           ]);
 
         if (!mounted) return;
@@ -75,7 +97,7 @@ export default function DashboardPage() {
     return () => {
       mounted = false;
     };
-  }, [activeCompany?.id]);
+  }, [activeCompany?.id, canViewUsers, canViewModules, permissionsLoading, moduleRevision]);
 
   const enabledModules = modules.filter(
     (module) =>
@@ -120,7 +142,7 @@ export default function DashboardPage() {
       description: "Currently active modules",
       icon: "blocks",
     },
-  ];
+  ].filter(card => card.icon === "blocks" ? canViewModules : canViewUsers);
 
   return (
     <section className="dashboard-page">
@@ -172,7 +194,9 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="dashboard-section">
+      {hrmsAvailable && <HrmsDashboardPage key={activeCompany?.id} embedded />}
+
+      {canViewModules && <div className="dashboard-section">
         <div className="dashboard-section-heading">
           <div>
             <h2>Your modules</h2>
@@ -248,7 +272,7 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
-      </div>
+      </div>}
     </section>
   );
 }

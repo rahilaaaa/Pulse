@@ -1,5 +1,6 @@
 
 from rest_framework import serializers
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from apps.companies.models import Company
 
@@ -22,6 +23,7 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             "state",
             "postal_code",
             "country",
+            "timezone",
             "website",
             "status",
             "onboarding_completed",
@@ -101,4 +103,14 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         value = value.strip()
         if not value:
             raise serializers.ValidationError("Country cannot be empty.")
+        return value
+
+    def validate_timezone(self, value):
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise serializers.ValidationError(
+                "Enter a valid IANA timezone identifier."
+            ) from exc
         return value
