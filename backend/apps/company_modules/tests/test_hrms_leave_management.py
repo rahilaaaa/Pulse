@@ -123,3 +123,13 @@ class HRMSLeaveManagementTests(TestCase):
         CompanyModule.objects.filter(company=self.company, module_key="hrms").update(is_enabled=False)
         blocked = self.client.get("/api/plugins/hrms/leave/types/")
         self.assertEqual(blocked.status_code, 403)
+
+    def test_leave_type_allocation_syncs_to_untouched_balance(self):
+        self.client.get("/api/plugins/hrms/leave/balances/me/")
+        self.leave_type.annual_allocation = "12.00"
+        self.leave_type.save(update_fields=["annual_allocation", "updated_at"])
+
+        response = self.client.get("/api/plugins/hrms/leave/balances/me/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["allocated_days"], "12.00")

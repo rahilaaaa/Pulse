@@ -279,6 +279,16 @@ def sync_leave_balance(*, company, employee, leave_type, leave_year):
         leave_year=leave_year,
         defaults={"allocated_days": leave_type.annual_allocation},
     )
+    # A balance is created when the employee first opens the leave page. Keep
+    # untouched balances aligned with the allocation configured by HR. Once
+    # leave has activity, retain the historical allocation for that year.
+    if (
+        balance.used_days == Decimal("0")
+        and balance.pending_days == Decimal("0")
+        and balance.allocated_days != leave_type.annual_allocation
+    ):
+        balance.allocated_days = leave_type.annual_allocation
+        balance.save(update_fields=["allocated_days", "updated_at"])
     requests = LeaveRequest.objects.filter(
         company=company, employee=employee, leave_type=leave_type,
         start_date__year__gte=leave_year - 1,

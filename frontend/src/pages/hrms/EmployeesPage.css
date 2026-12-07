@@ -1,4 +1,14 @@
 .hrms-page { max-width: 1180px; margin: 0 auto; padding: 28px; color: #16324f; }
+.hrms-page input, .hrms-page select { min-height: 38px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cfe0ec; border-radius: 7px; color: #16324f; background: #fff; }
+.hrms-page button:not(.hrms-primary) { border: 1px solid #cfe0ec; border-radius: 6px; padding: 7px 10px; color: #245574; background: #f6fbfe; cursor: pointer; }
+.hrms-page button:hover { filter: brightness(.97); }
+.hrms-card.hrms-two > div { min-width: 0; }
+.hrms-card.hrms-two h2 { margin-top: 0; }
+.hrms-card.hrms-two input { width: 180px; margin: 0 8px 12px 0; }
+.hrms-card.hrms-two ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.hrms-card.hrms-two li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid #edf3f7; }
+.hrms-card.hrms-two li button { margin-left: auto; }
+.hrms-heading label { display: inline-flex; align-items: center; gap: 8px; color: #536d82; font-size: 13px; }
 .hrms-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .hrms-heading h1, .hrms-heading h2 { margin: 4px 0 0; }
 .hrms-eyebrow { color: #4299d4; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
@@ -8,3 +18,18 @@
 .hrms-empty, .hrms-error { color: #6b8295; } .hrms-error { color: #b33d4d; }
 .hrms-modal { position: fixed; inset: 0; background: rgba(16, 43, 67, .35); display: grid; place-items: center; padding: 20px; z-index: 10; }
 .hrms-form { width: min(540px, 100%); background: white; border-radius: 12px; padding: 24px; display: grid; gap: 14px; } .hrms-form label { display: grid; gap: 6px; font-size: 13px; color: #536d82; } .hrms-form input, .hrms-form select { padding: 10px; border: 1px solid #cfe0ec; border-radius: 7px; } .hrms-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .hrms-profile { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; } .hrms-profile p { margin: 0; display: grid; gap: 5px; color: #536d82; } .hrms-profile strong { color: #16324f; }
+.hrms-form > label:has(input[name="is_half_day"]) { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.hrms-form > label:has(input[name="is_half_day"]) input { width: 16px; height: 16px; margin: 0; }
+.hrms-form > select[name="half_day_period"] { display: none; }
+.hrms-form > label:has(input[name="is_half_day"]:checked) + select[name="half_day_period"] { display: block; }
+.hrms-lookups { margin-top: 16px; }
+.hrms-lookups h3 { margin: 0 0 10px; color: #16324f; }
+.hrms-lookups p { min-height: 40px; margin: 0 0 12px; color: #536d82; line-height: 1.6; }
+.hrms-lookup-list { min-height: 40px; margin: 0 0 12px; padding: 0; list-style: none; color: #536d82; }
+.hrms-lookup-list li { padding: 5px 0; border-bottom: 1px solid #edf3f7; }
+.hrms-lookups input { width: min(100%, 220px); margin-right: 8px; }
+.hrms-card a { color: #17639a; text-decoration: none; font-weight: 600; }
+.hrms-card a:hover { text-decoration: underline; }
+.hrms-form .hrms-heading { margin-bottom: 4px; }
+.hrms-form .hrms-heading button { min-width: 34px; font-size: 18px; line-height: 1; }
+@media (max-width: 700px) { .hrms-page { padding: 18px; } .hrms-two, .hrms-profile { grid-template-columns: 1fr; } .hrms-heading { align-items: flex-start; flex-direction: column; } .hrms-lookups input { width: calc(100% - 70px); } }
