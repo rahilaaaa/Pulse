@@ -97,6 +97,7 @@ class CompanyOnboardingSetupView(APIView):
 
             company = Company.objects.create(
                 **serializer.validated_data,
+                business_email=user.email.strip().lower(),
                 status=Company.Status.ACTIVE,
                 onboarding_completed=False,
             )

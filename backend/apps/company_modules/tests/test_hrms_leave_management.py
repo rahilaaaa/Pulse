@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -10,8 +10,24 @@ from apps.company_modules.models import CompanyModule
 from apps.memberships.models import CompanyMembership, MembershipRole
 from apps.plugin_manager.models import ModuleCatalog
 from pulse_plugin_hrms.models import (
+
     CompanyHoliday, Employee, LeaveBalance, LeaveRequest, LeaveRequestHistory, LeaveType,
 )
+
+
+def _next_monday_on_or_after(days_ahead):
+    target = date.today() + timedelta(days=days_ahead)
+    return target + timedelta(days=(7 - target.weekday()) % 7)
+
+
+# The original fixtures used December 2026 (starting Monday 7 Dec).
+# Dates are shifted to a future Monday so tests keep their weekday
+# pattern and do not expire. leave_day(7) is the base Monday.
+BASE_MONDAY = _next_monday_on_or_after(60)
+
+
+def leave_day(december_day):
+    return BASE_MONDAY + timedelta(days=int(december_day) - 7)
 
 
 class HRMSLeaveManagementTests(TestCase):
@@ -31,7 +47,8 @@ class HRMSLeaveManagementTests(TestCase):
         MembershipRole.objects.create(membership=self.approver_membership, role=self.role)
         for codename in ("hrms.leave.view", "hrms.leave.request", "hrms.leave.decide", "hrms.leave.manage", "hrms.holiday.view", "hrms.holiday.manage"):
             self.grant(codename)
-        self.employee = Employee.objects.create(company=self.company, membership=self.membership, employee_number="EMP-001", first_name="Leave", joining_date=date(2026, 1, 1))
+        self.manager_employee = Employee.objects.create(company=self.company, membership=self.approver_membership, employee_number="MGR-001", first_name="Manager", joining_date=date(2025, 1, 1))
+        self.employee = Employee.objects.create(company=self.company, membership=self.membership, employee_number="EMP-001", first_name="Leave", joining_date=date(2026, 1, 1), reporting_manager=self.manager_employee)
         self.leave_type = LeaveType.objects.create(company=self.company, name="Casual Leave", annual_allocation="10.00")
         self.client.force_authenticate(user=self.user, token={"company_id": self.company.id})
 
@@ -46,7 +63,7 @@ class HRMSLeaveManagementTests(TestCase):
         RolePermission.objects.get_or_create(role=self.role, permission=permission)
 
     def create_request(self, **overrides):
-        payload = {"leave_type_id": self.leave_type.id, "start_date": "2026-12-07", "end_date": "2026-12-11", "reason": "Personal work"}
+        payload = {"leave_type_id": self.leave_type.id, "start_date": leave_day(7).isoformat(), "end_date": leave_day(11).isoformat(), "reason": "Personal work"}
         payload.update(overrides)
         return self.client.post("/api/plugins/hrms/leave/requests/", payload, format="json")
 
@@ -65,11 +82,11 @@ class HRMSLeaveManagementTests(TestCase):
         self.assertEqual(balance.available_days, 5)
 
     def test_weekend_and_holiday_exclusion_and_half_day(self):
-        CompanyHoliday.objects.create(company=self.company, date=date(2026, 12, 9), name="Company day")
-        response = self.create_request(start_date="2026-12-07", end_date="2026-12-11")
+        CompanyHoliday.objects.create(company=self.company, date=leave_day(9), name="Company day")
+        response = self.create_request(start_date=leave_day(7).isoformat(), end_date=leave_day(11).isoformat())
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["duration"], "4.00")
-        half_day = self.create_request(start_date="2026-12-14", end_date="2026-12-14", is_half_day=True, half_day_period="morning")
+        half_day = self.create_request(start_date=leave_day(14).isoformat(), end_date=leave_day(14).isoformat(), is_half_day=True, half_day_period="morning")
         self.assertEqual(half_day.status_code, 201)
         self.assertEqual(half_day.data["duration"], "0.50")
 
@@ -105,19 +122,19 @@ class HRMSLeaveManagementTests(TestCase):
     def test_overlap_insufficient_balance_and_inactive_type_are_rejected(self):
         first = self.create_request()
         self.assertEqual(first.status_code, 201)
-        overlap = self.create_request(start_date="2026-12-09", end_date="2026-12-10")
+        overlap = self.create_request(start_date=leave_day(9).isoformat(), end_date=leave_day(10).isoformat())
         self.assertEqual(overlap.status_code, 400)
         limited_type = LeaveType.objects.create(company=self.company, name="Limited Leave", annual_allocation="1.00")
-        insufficient = self.create_request(leave_type_id=limited_type.id, start_date="2026-12-14", end_date="2026-12-18")
+        insufficient = self.create_request(leave_type_id=limited_type.id, start_date=leave_day(14).isoformat(), end_date=leave_day(18).isoformat())
         self.assertEqual(insufficient.status_code, 400)
         self.leave_type.is_active = False
         self.leave_type.save(update_fields=["is_active", "updated_at"])
-        inactive = self.create_request(start_date="2026-12-21", end_date="2026-12-21")
+        inactive = self.create_request(start_date=leave_day(21).isoformat(), end_date=leave_day(21).isoformat())
         self.assertEqual(inactive.status_code, 400)
 
     def test_tenant_isolation_and_module_access(self):
         foreign_employee = Employee.objects.create(company=self.other_company, membership=self.foreign_membership, employee_number="FOREIGN", first_name="Foreign", joining_date=date(2026, 1, 1))
-        foreign_request = LeaveRequest.objects.create(company=self.other_company, employee=foreign_employee, leave_type=LeaveType.objects.create(company=self.other_company, name="Other", annual_allocation="5.00"), start_date=date(2026, 12, 7), end_date=date(2026, 12, 7), duration="1.00", reason="Other")
+        foreign_request = LeaveRequest.objects.create(company=self.other_company, employee=foreign_employee, leave_type=LeaveType.objects.create(company=self.other_company, name="Other", annual_allocation="5.00"), start_date=leave_day(7), end_date=leave_day(7), duration="1.00", reason="Other")
         response = self.client.get(f"/api/plugins/hrms/leave/requests/{foreign_request.id}/")
         self.assertEqual(response.status_code, 404)
         CompanyModule.objects.filter(company=self.company, module_key="hrms").update(is_enabled=False)

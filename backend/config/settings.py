@@ -1,3 +1,4 @@
+import sys
 
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ load_dotenv(ENV_FILE, override=True)
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 # Email Configuration
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
@@ -36,6 +39,18 @@ DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL",
     "Pulse <noreply@example.com>",
 )
+
+# Celery background tasks. Set CELERY_TASK_ALWAYS_EAGER=true to run tasks
+# inline without Redis or a worker (local development only).
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "")
+# Tests always run tasks inline so no broker is needed.
+_RUNNING_TESTS = "test" in sys.argv[1:2]
+CELERY_TASK_ALWAYS_EAGER = _RUNNING_TESTS or os.getenv("CELERY_TASK_ALWAYS_EAGER", "false").lower() == "true"
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_ACKS_LATE = True
 
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",

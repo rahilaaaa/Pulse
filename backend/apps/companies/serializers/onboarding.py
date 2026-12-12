@@ -20,7 +20,7 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
                 choices=Company.CompanySize.choices,
                 required=True,
         )
-    business_email = serializers.EmailField()
+    business_email = serializers.EmailField(read_only=True)
     phone = serializers.CharField(max_length=30)
 
     address_line_1 = serializers.CharField(max_length=255)
@@ -77,9 +77,7 @@ class CompanyOnboardingSetupSerializer(serializers.Serializer):
             )
         return value
 
-    def validate_business_email(self, value):
-        return value.strip().lower()
-
+    
     def validate_phone(self, value):
         value = value.strip()
 

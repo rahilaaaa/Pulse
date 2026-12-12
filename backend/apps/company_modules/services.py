@@ -6,6 +6,7 @@ from django.utils import timezone
 from apps.memberships.models import CompanyMembership
 from apps.plugin_manager.models import ModuleCatalog
 from apps.plugin_manager.services import sync_registered_plugins
+from apps.authorization.services import register_plugin_permissions
 from .models import CompanyModule
 from apps.billing.services.entitlements import (
     ensure_module_entitlement,
@@ -170,6 +171,17 @@ def get_company_modules(company):
     ).order_by("module_key")
 
 
+def get_enabled_module_keys(company):
+    """Keys of modules installed and enabled for the company."""
+    return set(
+        CompanyModule.objects.filter(
+            company=company,
+            status=CompanyModule.Status.INSTALLED,
+            is_enabled=True,
+        ).values_list("module_key", flat=True)
+    )
+
+
 def is_module_installed(company, module_key):
     """Check whether a module is installed for a company."""
     return CompanyModule.objects.filter(
@@ -229,6 +241,10 @@ def install_company_module(company, user, module_key, subscription=None):
             "and cannot be installed. "
             "Please contact your platform administrator."
         )
+
+    # Publish the module's permissions so roles can use them. Safe to
+    # repeat: registration updates existing records in place.
+    register_plugin_permissions(manifest)
 
     now = timezone.now()
 

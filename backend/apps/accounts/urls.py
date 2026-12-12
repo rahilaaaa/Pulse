@@ -12,6 +12,7 @@ from apps.accounts.views.password_reset import (
     ForgotPasswordView,
     ResetPasswordView,
 )
+from apps.accounts.views.google_login import GoogleLoginView
 
 
 app_name = "accounts"
@@ -26,4 +27,5 @@ urlpatterns = [
     path("csrf/", CsrfTokenView.as_view(), name="csrf"),
     path("password/forgot/",ForgotPasswordView.as_view(),name="password-forgot"),
     path("password/reset/",ResetPasswordView.as_view(),name="password-reset"),
+    path("google/", GoogleLoginView.as_view(), name="google-login"),
 ]

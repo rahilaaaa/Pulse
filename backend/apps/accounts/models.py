@@ -5,6 +5,7 @@ import hashlib
 import secrets
 
 from django.utils import timezone
+from django.conf import settings
 
 
 class UserManager(BaseUserManager):
@@ -144,3 +145,46 @@ class PasswordResetToken(models.Model):
 
     def __str__(self):
         return f"Password reset for {self.user.email}"
+
+
+
+class SocialAccount(models.Model):
+    class Provider(models.TextChoices):
+        GOOGLE = "google", "Google"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="social_accounts",
+    )
+
+    provider = models.CharField(
+        max_length=30,
+        choices=Provider.choices,
+    )
+
+    provider_user_id = models.CharField(max_length=255)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "provider_user_id"],
+                name="unique_social_provider_identity",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "provider"],
+                name="unique_user_social_provider",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "provider"],
+                name="social_user_provider_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.provider}: {self.user.email}"

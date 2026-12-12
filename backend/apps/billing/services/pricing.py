@@ -86,7 +86,7 @@ def get_platform_admin_billing_overview():
         CompanyModuleSubscription.objects
         .select_related("company", "module")
         .prefetch_related("payments")
-        .order_by("company__name", "module__name", "-created_at")
+        .order_by( "-created_at", "-pk")
     )
 
     # Keep the admin summary concise: one current/latest subscription per

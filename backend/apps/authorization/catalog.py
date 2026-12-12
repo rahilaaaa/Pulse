@@ -230,7 +230,6 @@ DEPARTMENT_MANAGER = (
     "people.update",
     "hrms.department.view",
     "hrms.leave.view",
-    "hrms.leave.decide",
     "hrms.employee.view",
     "hrms.attendance.view",
     "dashboards.view",
@@ -250,7 +249,7 @@ ROLE_TEMPLATES = [
     ("owner", "Owner", "Every company permission. This role cannot be removed while it is the last owner.", True, None),
     ("administrator", "Administrator", "Every company permission. This role is not the protected owner.", False, None),
     ("hr_manager", "HR Manager", "People, invitations, and leave decisions.", False, HR_MANAGER),
-    ("department_manager", "Department Manager", "People in view and leave decisions.", False, DEPARTMENT_MANAGER),
+    ("department_manager", "Department Manager", "People and team views. Leave is approved by HR.", False, DEPARTMENT_MANAGER),
     ("employee", "Employee", "Workspace view and the caller's own leave requests.", False, EMPLOYEE),
 ]
 

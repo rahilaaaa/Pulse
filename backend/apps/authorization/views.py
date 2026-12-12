@@ -13,7 +13,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.db.models import Q
+
 from apps.authorization.models import CompanyRole, Permission
+from apps.company_modules.services import get_enabled_module_keys
 from apps.authorization.permissions import (
     CanManageCompanyRoles,
     CanViewPermissionCatalog,
@@ -200,8 +203,15 @@ class PermissionListView(ListAPIView):
     serializer_class = PermissionSerializer
 
     def get_queryset(self):
+        # Plugin permissions appear only while their module is installed
+        # and enabled for this company. Core permissions always appear.
+        enabled_modules = get_enabled_module_keys(self.request.company)
+
         queryset = Permission.objects.filter(
             is_active=True,
+        ).filter(
+            ~Q(source=Permission.Source.PLUGIN)
+            | Q(module_key__in=enabled_modules),
         ).order_by("module_key", "codename")
 
         module_key = self.request.query_params.get("module_key")
